@@ -4,38 +4,191 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FinDash</title>
-  <style>
-    body {
-      margin: 0;
-      background: #f5f7fa;
-      color: #102237;
-      font: 1rem/1.6 system-ui, sans-serif;
-    }
-
-    main {
-      max-width: 44rem;
-      margin: 0 auto;
-      padding: clamp(3rem, 12vw, 8rem) 1.5rem 3rem;
-    }
-
-    h1 {
-      margin: 0;
-      font-size: clamp(2.5rem, 8vw, 4rem);
-      line-height: 1.1;
-    }
-
-    p {
-      max-width: 38ch;
-      margin: 1rem 0 0;
-      color: #40536a;
-      font-size: 1.125rem;
-    }
-  </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+  <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
 </head>
 <body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="{{ url_for('home') }}">Fin<span>Dash</span></a>
+      <nav aria-label="Dashboard sections">
+        <a href="#findings">Findings</a>
+        <a href="#figures">Figures</a>
+        <a href="#questions">Ask</a>
+      </nav>
+    </div>
+  </header>
+
   <main>
-    <h1>FinDash</h1>
-    <p>Financial statement review for missing and conflicting figures.</p>
+    <section class="intro">
+      <h1>Financial statement review</h1>
+      <p>Compare quarterly figures, check source cells, and prepare client follow-up.</p>
+    </section>
+
+    <!-- keep the selected file in this form while the dashboard results update -->
+    <form id="review-form" class="panel intake" action="{{ url_for('home') }}" method="post" enctype="multipart/form-data">
+      <div class="intake-row">
+        <label for="source">Data source
+          <select id="source" name="source">
+            <option value="shared" {{ 'selected' if source == 'shared' }}>Harbor Toolworks · shared demo</option>
+            <option value="mvp" {{ 'selected' if source == 'mvp' }}>Harbor Toolworks · MVP demo</option>
+            <option value="upload" {{ 'selected' if source == 'upload' }}>Upload a file</option>
+          </select>
+        </label>
+        <label for="workbook">Upload your data
+          <input id="workbook" name="workbook" type="file" accept=".xlsx,.csv" aria-describedby="workbook-format">
+        </label>
+        <button type="submit" name="action" value="audit">Run review</button>
+      </div>
+      <p id="workbook-format" class="input-hint">Use an Excel workbook with an Income Statement sheet or a CSV with period, line_item, and amount columns.</p>
+      <details class="options">
+        <summary>Review settings</summary>
+        <div class="settings">
+          <label>First quarter <input name="start" placeholder="Auto" value="{{ start|default('') }}"></label>
+          <label>Last quarter <input name="end" placeholder="Auto" value="{{ end|default('') }}"></label>
+          <label>Conflict tolerance (USD) <input name="tolerance" type="number" min="0" step="0.01" value="{{ tolerance }}"></label>
+        </div>
+      </details>
+      <p id="request-status" class="status" role="status" hidden></p>
+    </form>
+
+    <!-- replace this section after a review a draft or a question -->
+    <div id="results">
+      {% if error %}
+        <p class="notice" role="alert">{{ error }}</p>
+      {% endif %}
+
+      {% if audit %}
+        <div class="context">
+          <div><strong>{{ audit.files|join(', ') }}</strong><span>{{ audit.periods[0] }} to {{ audit.periods[-1] }}</span></div>
+          {% if source != 'upload' %}
+            <a href="{{ url_for('demo_file', source=source) }}">Download workbook</a>
+          {% endif %}
+        </div>
+
+        <dl class="stats" aria-label="Review totals">
+          <div><dt>Quarters checked</dt><dd>{{ audit.periods|length }}</dd></div>
+          <div><dt>Missing quarters</dt><dd>{{ counts['Missing period'] }}</dd></div>
+          <div><dt>Missing line items</dt><dd>{{ counts['Missing item'] }}</dd></div>
+          <div><dt>Conflicting figures</dt><dd>{{ counts['Conflict'] }}</dd></div>
+        </dl>
+
+        <div class="workspace">
+          <div class="section-stack">
+            <section class="panel" id="findings">
+              <div class="section-head"><h2>Findings</h2><span>{{ audit.issues|length }} findings</span></div>
+              {% for issue in audit.issues %}
+                <details class="finding" {% if loop.first %}open{% endif %}>
+                  <summary>
+                    <span class="finding-date">{{ issue.Period }}</span>
+                    <span>{{ issue['Line items'] if issue.Type != 'Missing period' else 'Quarterly income statement' }}</span>
+                    <span class="pill {{ 'conflict' if issue.Type == 'Conflict' }}">{{ issue.Type }}</span>
+                  </summary>
+                  <p>{{ issue.Evidence }}</p>
+                </details>
+              {% else %}
+                <p class="empty">FinDash found no gaps or conflicts for this review.</p>
+              {% endfor %}
+            </section>
+
+            {% if review %}
+              <section class="panel">
+                <details>
+                  <summary class="section-head"><h2>Input review</h2><span>{{ review|length }} rows</span></summary>
+                  <div class="table-scroll" tabindex="0" role="region" aria-label="Rows for review">
+                    <table>
+                      <thead><tr><th scope="col">Label</th><th scope="col">Issue</th><th scope="col">Suggestion</th><th scope="col">Source</th></tr></thead>
+                      <tbody>
+                        {% for row in review %}
+                          <tr><td>{{ row['Original label'] }}</td><td>{{ row.Issue }}</td><td>{{ row.Suggestion or '—' }}</td><td>{{ row.Source }}</td></tr>
+                        {% endfor %}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              </section>
+            {% endif %}
+          </div>
+
+          <aside class="section-stack">
+            <section class="panel" id="questions">
+              <div class="section-head"><h2>Ask the workbook</h2></div>
+              <div class="panel-body">
+                <label for="question">Question</label>
+                <textarea id="question" name="question" form="review-form" rows="2" maxlength="400"
+                  placeholder="What was 2025-Q2 revenue?">{{ question }}</textarea>
+                {% if can_answer %}
+                  <label class="check"><input type="checkbox" form="review-form" name="use_model" value="yes" {{ 'checked' if use_model }}> Use Groq to word the answer</label>
+                {% endif %}
+                <button form="review-form" type="submit" name="action" value="ask">Check evidence</button>
+                {% if answer_error %}<p class="notice" role="alert">{{ answer_error }}</p>{% endif %}
+                {% if answer %}
+                  <div class="answer" tabindex="-1">
+                    {% for warning in answer.warnings %}<p class="notice">{{ warning }}</p>{% endfor %}
+                    {% if answer.used_llm or not answer.evidence %}
+                      <p class="answer-text">{{ answer.answer }}</p>
+                    {% else %}
+                      <ul class="evidence">
+                        {% for fact in answer.evidence %}
+                          <li>{{ fact.describe() }}{% if fact.kind != 'calc' %}<small>{{ fact.cite }}</small>{% endif %}</li>
+                        {% endfor %}
+                      </ul>
+                    {% endif %}
+                    {% if answer.used_llm and answer.evidence %}
+                      <details><summary>Workbook evidence</summary>
+                        <ul class="evidence">
+                          {% for fact in answer.evidence %}
+                            <li>{{ fact.describe() }}{% if fact.kind != 'calc' %}<small>{{ fact.cite }}</small>{% endif %}</li>
+                          {% endfor %}
+                        </ul>
+                      </details>
+                    {% endif %}
+                  </div>
+                {% endif %}
+              </div>
+            </section>
+
+            <section class="panel" id="follow-up">
+              <div class="section-head"><h2>Client follow-up</h2></div>
+              <div class="panel-body">
+                {% if draft_error %}<p class="notice" role="alert">{{ draft_error }}</p>{% endif %}
+                <textarea aria-label="Client follow-up draft" rows="7" readonly>{{ follow_up }}</textarea>
+                <div class="actions">
+                  <a download="findash-client-follow-up.txt" href="data:text/plain;charset=utf-8,{{ follow_up|urlencode }}">Download draft</a>
+                  {% if can_draft and audit.issues %}
+                    <button class="secondary" form="review-form" type="submit" name="action" value="draft">Draft with OpenAI</button>
+                  {% endif %}
+                </div>
+              </div>
+            </section>
+          </aside>
+        </div>
+
+        <!-- use one row per period and show the original cells under each amount -->
+        <section class="panel figures" id="figures">
+          <div class="section-head"><h2>Standardized figures</h2><span>Income Statement · USD</span></div>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Standardized quarterly figures">
+            <table>
+              <thead><tr><th scope="col">Quarter</th>{% for item in accounts %}<th scope="col">{{ item }}</th>{% endfor %}<th scope="col">Gross margin</th></tr></thead>
+              <tbody>
+                {% for row in figures|reverse %}
+                  <tr>
+                    <th scope="row">{{ row.period }}</th>
+                    {% for figure in row.figures %}
+                      <td>
+                        {{ 'Check sources' if figure.ambiguous else figure.amount|money if figure.amount is not none else '—' }}
+                        {% if figure.references %}<small>{{ figure.references|join(', ') }}</small>{% endif %}
+                      </td>
+                    {% endfor %}
+                    <td>{{ '%.1f%%'|format(row.margin) if row.margin is not none else '—' }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      {% endif %}
+    </div>
   </main>
 </body>
 </html>
