@@ -6,15 +6,15 @@ from diligence import REQUIRED_ITEMS
 
 
 # use the filename and source cell from the audit without reading the numbers again
-def split_source(source):
-    filename, _, reference = source.partition(" · ")
-    if reference:
+def split_source(source, include_filename=False):
+    filename, separator, reference = source.rpartition(" · ")
+    if separator and "!" in reference:
         return (
             "Management Summary"
             if reference.startswith("Management Summary!")
             else "Ledger"
-        ), reference
-    name, _, line = filename.partition(", line ")
+        ), (f"{filename} · {reference}" if include_filename else reference)
+    name, _, line = source.rpartition(", line ")
     return "Ledger", f"{name}!line {line}"
 
 
@@ -22,7 +22,7 @@ def split_source(source):
 def quarterly_figures(audit):
     grouped = defaultdict(list)
     for row in audit.source_rows.to_dict("records"):
-        source, reference = split_source(row["Source"])
+        source, reference = split_source(row["Source"], len(audit.files) > 1)
         if source == "Ledger" and pd.notna(row["USD"]):
             grouped[row["Period"], row["Line item"]].append((row["USD"], reference))
 

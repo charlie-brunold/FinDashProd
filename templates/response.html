@@ -1,0 +1,50 @@
+{% macro show_facts(facts) %}
+  <ul class="evidence-list">
+    {% for fact in facts %}
+      <li>{{ fact.describe() }}<small>{{ fact.cite }}</small></li>
+    {% endfor %}
+  </ul>
+{% endmacro %}
+
+{% if answer %}
+  <article class="turn" data-scope="{{ scope }}">
+    <div class="chat-user"><strong>You</strong><p>{{ answer.question }}</p></div>
+    <div class="chat-assistant">
+      <strong>FinDash</strong>
+      {% if answer_note %}<p class="notice">{{ answer_note }}</p>{% endif %}
+      {% for warning in answer.warnings %}<p class="notice error">{{ warning }}</p>{% endfor %}
+      {% set calculations = answer.evidence|selectattr('kind', 'equalto', 'calc')|list %}
+      {% set sources = answer.evidence|rejectattr('kind', 'equalto', 'calc')|list %}
+      {% if answer.used_llm or not answer.evidence %}
+        <p class="answer-text">{{ answer.answer }}</p>
+      {% elif calculations %}
+        {% for fact in calculations %}<p class="answer-text">{{ fact.text }}</p>{% endfor %}
+        {% for fact in sources|selectattr('kind', 'equalto', 'note') %}
+          <p class="answer-text">{{ fact.text }} <small>{{ fact.cite }}</small></p>
+        {% endfor %}
+      {% else %}
+        {{ show_facts(sources) }}
+      {% endif %}
+      {% if sources and (answer.used_llm or calculations) %}
+        <details class="answer-sources">
+          <summary>View {{ sources|length }} {{ 'source' if sources|length == 1 else 'sources' }}</summary>
+          {{ show_facts(sources) }}
+        </details>
+      {% endif %}
+    </div>
+  </article>
+{% endif %}
+
+{% if draft %}
+  <div id="draft-result">
+    <p class="draft-status">{{ draft_status }}</p>
+    {% if draft_note %}<p class="notice error" role="status">{{ draft_note }} You can use the standard draft below.</p>{% endif %}
+    <label for="client-draft">Edit the email before you share it</label>
+    <textarea id="client-draft" rows="12">{{ draft }}</textarea>
+    <div class="actions">
+      <button class="button secondary" type="button" data-export="copy">Copy draft</button>
+      <button class="button secondary" type="button" data-export="download">Download draft</button>
+    </div>
+    <p id="export-status" class="subtle" role="status"></p>
+  </div>
+{% endif %}

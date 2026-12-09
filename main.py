@@ -1,13 +1,11 @@
-from collections import Counter
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 from os import getenv
-from pathlib import Path
 from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile
 
 import pandas as pd
-from flask import Flask, render_template, request, send_file
+from flask import Flask, render_template, request
 from openai import OpenAIError
 from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
@@ -19,27 +17,28 @@ from diligence import (
     audit_uploads,
     draft_follow_up,
     normalize_label,
-    run_audit,
 )
 from evidence import Assistant, Fact, money
 from standardization import quarterly_figures, split_source
 
 
-DATA = Path(__file__).with_name("data")
-DEMOS = {
-    "shared": DATA / "FinDash Integrated Demo.xlsx",
-    "mvp": DATA / "Harbor_Toolworks_Prototype_1_Excel_Demo.xlsx",
-}
-
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
 app.jinja_env.filters["money"] = money
 
+FINDING_GROUPS = (
+    ("Missing period", "Missing quarters"),
+    ("Missing item", "Missing line items"),
+    ("Conflict", "Conflicting amounts"),
+)
 
-# keep the original workbook row numbers when we turn notes into evidence
-def workbook_notes(workbook_input):
+
+# keep the original workbook row numbers and identify the file when there are several
+def workbook_notes(name, content, include_filename):
+    if not name.lower().endswith(".xlsx"):
+        return []
     workbook = load_workbook(
-        workbook_input, read_only=True, data_only=True, keep_links=False
+        BytesIO(content), read_only=True, data_only=True, keep_links=False
     )
     try:
         if "Management Notes" not in workbook.sheetnames:
@@ -47,10 +46,11 @@ def workbook_notes(workbook_input):
         rows = workbook["Management Notes"].iter_rows(
             min_row=2, max_col=4, values_only=True
         )
+        prefix = f"{name} · " if include_filename else ""
         return [
             Fact(
                 kind="note",
-                cite=f"Management Notes!D{number}",
+                cite=f"{prefix}Management Notes!D{number}",
                 period=str(period or "").strip().upper(),
                 item=alias_to_item.get(normalize_label(label), str(label or "")),
                 label=str(topic or ""),
@@ -64,10 +64,11 @@ def workbook_notes(workbook_input):
 
 
 # give the assistant the same normalized rows and source references the analyst sees
-def evidence_for_workbook(audit, workbook_input):
+def evidence_for_workbook(audit, files):
+    include_filename = len(files) > 1
     facts = []
     for row in audit.source_rows.to_dict("records"):
-        source, cite = split_source(row["Source"])
+        source, cite = split_source(row["Source"], include_filename)
         value = row["USD"]
         has_value = pd.notna(value)
         facts.append(
@@ -81,131 +82,162 @@ def evidence_for_workbook(audit, workbook_input):
                 source=source,
             )
         )
-    if workbook_input is not None:
-        facts.extend(workbook_notes(workbook_input))
+    for name, content in files:
+        facts.extend(workbook_notes(name, content, include_filename))
     return facts
 
 
-# reuse the same form for an audit a follow up draft and a workbook question
+# return only actions that refer to periods in the review
+def suggested_questions(audit):
+    last_conflict = next(
+        (issue for issue in reversed(audit.issues) if issue["Type"] == "Conflict"),
+        None,
+    )
+    if last_conflict:
+        item = last_conflict["Line items"].lower()
+        period = last_conflict["Period"]
+        return [
+            f"What was {period} {item}?",
+            f"Why do the {period} {item} figures differ?",
+        ]
+
+    reported = audit.source_rows[audit.source_rows["USD"].notna()]
+    reported = reported[reported["Period"].isin(audit.periods)].sort_values("Period")
+    if reported.empty:
+        return [f"What was reported in {audit.periods[-1]}?"]
+    first, last = reported.iloc[0], reported.iloc[-1]
+    prompts = [f"What was {last['Period']} {last['Line item'].lower()}?"]
+    if first["Period"] != last["Period"]:
+        prompts.append(f"Compare {first['Period']} and {last['Period']}.")
+    return prompts
+
+
+def error_response(message, status=400):
+    return render_template("index.html", error=message), status
+
+
+# start with an empty workspace and run an audit only after files arrive
 @app.route("/", methods=["GET", "POST"])
 def home():
+    if request.method == "GET":
+        return render_template("index.html")
+
     action = request.form.get("action", "audit")
-    source = request.form.get("source", "shared")
     start = request.form.get("start", "").strip().upper()
     end = request.form.get("end", "").strip().upper()
-    tolerance_text = request.form.get("tolerance", str(TOLERANCE))
-    question = request.form.get("question", "").strip()
-    use_model = request.form.get("use_model") == "yes"
+    tolerance_text = request.form.get("tolerance") or str(TOLERANCE)
 
-    page = {
-        "source": source,
-        "start": start,
-        "end": end,
-        "tolerance": tolerance_text,
-        "question": question,
-        "use_model": use_model,
-        "can_draft": bool(getenv("OPENAI_API_KEY")),
-        "can_answer": bool(getenv("GROQ_API_KEY")),
-    }
     try:
         tolerance = Decimal(tolerance_text)
         if not tolerance.is_finite() or tolerance < 0:
-            raise ValueError("Enter a conflict tolerance of zero or more.")
+            raise ValueError("Enter a conflict threshold of zero or more.")
+        files = [
+            (upload.filename, upload.read())
+            for upload in request.files.getlist("workbook")
+            if upload.filename
+        ]
+        if not files:
+            raise ValueError("Choose an Excel or CSV file to start a review.")
 
-        # keep uploads only for this request and remove the temporary audit copy after use
-        if source == "upload":
-            upload = request.files.get("workbook")
-            if not upload or not upload.filename:
-                raise ValueError("Choose an Excel or CSV file to audit.")
-            content = upload.read()
-            audit = audit_uploads(
-                [(upload.filename, content)],
-                start=start or None,
-                end=end or None,
-                tolerance=tolerance,
-            )
-            workbook_input = (
-                BytesIO(content) if upload.filename.lower().endswith(".xlsx") else None
-            )
-        else:
-            workbook_input = DEMOS.get(source)
-            if workbook_input is None:
-                raise ValueError("Choose a file source from the list.")
-            audit = run_audit(
-                [workbook_input],
-                start=start or None,
-                end=end or None,
-                tolerance=tolerance,
-            )
+        # the audit removes its temporary copy before sending the response
+        audit = audit_uploads(
+            files, start=start or None, end=end or None, tolerance=tolerance
+        )
     except InvalidOperation:
-        return (
-            render_template(
-                "index.html", **page, error="Enter a valid conflict tolerance."
-            ),
-            400,
-        )
+        return error_response("Enter a valid conflict threshold.")
     except (BadZipFile, InvalidFileException, ParseError):
-        return (
-            render_template(
-                "index.html",
-                **page,
-                error="FinDash could not read this Excel workbook.",
-            ),
-            400,
-        )
+        return error_response("FinDash could not read one of the Excel files.")
     except (OSError, ValueError) as error:
-        return render_template("index.html", **page, error=str(error)), 400
+        return error_response(str(error))
 
-    page.update(
+    # send a small response so the chat and other open sections stay in place
+    if action == "ask":
+        return answer_question(audit, files, tolerance)
+    if action in ("draft", "draft_openai"):
+        return render_draft(audit.issues, use_model=action == "draft_openai")
+
+    figures = quarterly_figures(audit)
+    default_figure = next(
+        (
+            row["period"]
+            for row in reversed(figures)
+            if any(figure["amount"] is not None for figure in row["figures"])
+        ),
+        audit.periods[-1],
+    )
+    return render_template(
+        "index.html",
         audit=audit,
-        counts=Counter(issue["Type"] for issue in audit.issues),
-        figures=quarterly_figures(audit),
-        accounts=REQUIRED_ITEMS,
+        groups=[
+            (title, [issue for issue in audit.issues if issue["Type"] == kind])
+            for kind, title in FINDING_GROUPS
+        ],
+        figures=figures,
+        default_figure=default_figure,
         review=audit.input_review.to_dict("records"),
-        follow_up=draft_follow_up(audit.issues),
+        accounts=REQUIRED_ITEMS,
+        prompts=suggested_questions(audit),
+        start=start,
+        end=end,
+        tolerance=tolerance_text,
+        can_draft=bool(getenv("OPENAI_API_KEY", "").strip()),
+        can_answer=bool(getenv("GROQ_API_KEY", "").strip()),
     )
 
-    # call a model only after the analyst asks for wording
-    if action == "draft":
-        try:
-            page["follow_up"] = draft_follow_up(audit.issues, use_model=True)
-        except (RuntimeError, ValueError):
-            page["draft_error"] = (
-                "The model could not draft a follow-up. The local draft is available."
-            )
-    elif action == "ask":
-        if not question or len(question) > 400:
-            page["answer_error"] = "Enter a question of 400 characters or fewer."
-        else:
-            facts = evidence_for_workbook(audit, workbook_input)
-            try:
-                page["answer"] = Assistant(facts, use_model=use_model).ask(question)
-            except OpenAIError:
-                # keep the evidence visible when the model service cannot reply
-                page["answer"] = Assistant(facts).ask(question)
-                page["answer_error"] = (
-                    "The model could not answer. FinDash shows the workbook evidence."
-                )
 
-    return render_template("index.html", **page)
+def answer_question(audit, files, tolerance):
+    question = request.form.get("question", "").strip()
+    if not question or len(question) > 400:
+        return error_response("Enter a question of 400 characters or fewer.")
+
+    previous_scope = request.form.get("previous_scope", "")[:400]
+    use_model = request.form.get("use_model") == "yes"
+    try:
+        facts = evidence_for_workbook(audit, files)
+    except (BadZipFile, InvalidFileException, ParseError, OSError, ValueError):
+        return error_response("FinDash could not read the workbook notes.")
+
+    # keep workbook evidence available if the model service cannot reply
+    note = ""
+    try:
+        answer = Assistant(facts, use_model=use_model, tolerance=tolerance).ask(
+            question, previous_scope
+        )
+    except OpenAIError:
+        answer = Assistant(facts, tolerance=tolerance).ask(question, previous_scope)
+        note = "Groq could not answer. The workbook evidence is below."
+
+    parsed = answer.parsed
+    scope = " ".join([*parsed.periods, *map(str, parsed.years), *parsed.items])
+    return render_template(
+        "response.html",
+        answer=answer,
+        answer_note=note,
+        scope=scope if answer.evidence else "",
+    )
 
 
-# let the analyst open the exact demo workbook named in the citations
-@app.get("/demo/<source>")
-def demo_file(source):
-    if source not in DEMOS:
-        return "Choose a demo workbook.", 404
-    return send_file(DEMOS[source], as_attachment=True)
+def render_draft(issues, use_model):
+    if not issues:
+        return error_response("There are no findings to include in a client request.")
+
+    # the standard draft stays usable if openai rejects or times out on the request
+    draft_note = ""
+    try:
+        draft = draft_follow_up(issues, use_model=use_model)
+        draft_status = (
+            "Draft ready from OpenAI" if use_model else "Standard draft ready"
+        )
+    except (RuntimeError, ValueError) as error:
+        draft = draft_follow_up(issues)
+        draft_status = "Standard draft ready"
+        draft_note = str(error)
+
+    return render_template(
+        "response.html", draft=draft, draft_status=draft_status, draft_note=draft_note
+    )
 
 
 @app.errorhandler(413)
 def large_upload(_error):
-    return (
-        render_template(
-            "index.html",
-            source="upload",
-            tolerance=str(TOLERANCE),
-            error="Use a file smaller than 10 MB.",
-        ),
-        413,
-    )
+    return error_response("Choose files that total less than 10 MB.", 413)

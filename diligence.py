@@ -357,7 +357,7 @@ QUESTIONS = {
 def generate_wording(issues, model, api_key=None):
     # import the client only when the optional api feature is used
     try:
-        from openai import OpenAI, OpenAIError
+        from openai import APIConnectionError, APITimeoutError, OpenAI, OpenAIError
     except ImportError as error:
         raise RuntimeError(
             "Install the packages in requirements.txt to enable model wording."
@@ -381,16 +381,32 @@ def generate_wording(issues, model, api_key=None):
     )
     messages = [{"role": "user", "content": prompt}]
     try:
-        with OpenAI(api_key=api_key, timeout=60) as client:
+        # return control to the analyst if the model cannot respond promptly
+        with OpenAI(api_key=api_key, timeout=20, max_retries=0) as client:
             response = client.chat.completions.create(
                 model=model,
                 messages=messages,
                 response_format={"type": "json_object"},
                 store=False,
             )
+    except APITimeoutError as error:
+        raise RuntimeError("OpenAI took too long to respond.") from error
+    except APIConnectionError as error:
+        raise RuntimeError("FinDash could not reach OpenAI.") from error
     except OpenAIError as error:
+        # show a useful error without exposing provider details or credentials
+        messages = {
+            400: "OpenAI could not process the request.",
+            401: "OpenAI rejected the API key. Check the key in Railway.",
+            403: "The OpenAI key does not have access to the selected model.",
+            404: "OpenAI could not find the selected model.",
+            429: "OpenAI reached a usage limit. Check the project quota and billing.",
+        }
         raise RuntimeError(
-            f"Chat Completions failed ({type(error).__name__})."
+            messages.get(
+                getattr(error, "status_code", None),
+                "OpenAI could not prepare the draft.",
+            )
         ) from error
     if not response.choices:
         raise ValueError("The API did not return a complete draft.")
@@ -399,7 +415,10 @@ def generate_wording(issues, model, api_key=None):
         raise ValueError("The API did not return a complete draft.")
 
     # only use the model draft when it gives one usable question per issue
-    result = json.loads(choice.message.content)
+    try:
+        result = json.loads(choice.message.content)
+    except json.JSONDecodeError as error:
+        raise ValueError("OpenAI returned a draft FinDash could not read.") from error
     suggestions = result.get("requests") if isinstance(result, dict) else None
     ids = {issue["ID"] for issue in summaries}
     if not isinstance(suggestions, list) or len(suggestions) != len(ids):

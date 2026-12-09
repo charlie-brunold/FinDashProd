@@ -1,6 +1,6 @@
 # FinDash
 
-FinDash lets an analyst review one quarterly workbook on one screen. The shared demo loads when you open the app.
+FinDash reviews quarterly statements from Excel or CSV files. The review starts when you choose or drop your files.
 
 ## Run locally
 
@@ -16,13 +16,13 @@ FinDash lets an analyst review one quarterly workbook on one screen. The shared 
 
 ## Review a workbook
 
-1. Use **Upload your data** to choose your own Excel or CSV file. You can also select a demo.
-2. Set the expected quarters and the conflict tolerance if the defaults do not fit your data.
-3. Select **Run review**.
+1. Choose or drop your Excel or CSV files.
+2. If you expected more quarters or use a different conflict threshold, change **Review settings**.
+3. Ask a question in **Ask workbook**.
 4. Open a finding to see its source cells or CSV lines.
-5. Check the standardized figures and input review.
-6. Ask a question about the same workbook.
-7. Review the client follow-up draft before you share it.
+5. Use **Source figures** to check one quarter at a time.
+6. Use **Client request** to create a draft from the findings.
+7. Edit the draft before you copy or download it.
 
 Use quarterly figures for one company in comparable US dollars. The default conflict tolerance is one dollar.
 
@@ -40,7 +40,7 @@ For notes, use `period,line_item,topic,commentary` in the **Management Notes** s
 - The audit compares the lowest and highest reported amounts for each quarter and line item. A difference must be greater than the tolerance to count as a conflict.
 - The figures table uses the ledger rows from that audit. It calculates gross margin from revenue and cost of goods sold when both figures are available.
 - The assistant finds matching figures and notes in the same workbook. Python calculates changes and differences before the assistant writes an answer.
-- The browser keeps the chosen file in the form and sends it with each action. Flask removes the temporary file after the audit.
+- The browser keeps the selected files during the review and sends them with each action. Flask removes the temporary copies after each audit.
 
 The figures table uses the standardization demo’s quarterly view and gross margin formula. The same four income statement accounts drive the audit and the assistant. [FinDash prototypes](https://github.com/charlie-brunold/FinDash)
 

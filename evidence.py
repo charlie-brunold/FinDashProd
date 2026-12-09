@@ -4,6 +4,7 @@ import os
 import re
 import time
 from dataclasses import dataclass, field
+from decimal import Decimal
 
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
@@ -214,6 +215,27 @@ def parse_question(question: str) -> Parsed:
     )
 
 
+# carry forward the last period or account only for a follow up question
+def resolve_follow_up(parsed: Parsed, previous_scope: str) -> Parsed:
+    if not previous_scope or parsed.qtype in ("blocked", "forecast"):
+        return parsed
+    if not re.search(
+        r"\b(why|what about|how about|this|that|these|those|they|it)\b",
+        parsed.question,
+        re.I,
+    ):
+        return parsed
+
+    previous = parse_question(previous_scope)
+    if not parsed.periods and not parsed.years:
+        parsed.periods, parsed.years = previous.periods, previous.years
+    if not parsed.items:
+        parsed.items = previous.items
+    if parsed.qtype == "general" and (parsed.periods or parsed.years):
+        parsed.qtype = "number"
+    return parsed
+
+
 # step 3 find the evidence
 
 
@@ -268,7 +290,7 @@ def ledger_value(facts: list[Fact], period: str, item: str) -> Fact | None:
 
 
 def calculations(
-    parsed: Parsed, evidence: list[Fact], all_facts: list[Fact]
+    parsed: Parsed, evidence: list[Fact], all_facts: list[Fact], tolerance=TOLERANCE
 ) -> list[Fact]:
     calcs: list[Fact] = []
     pairs = list(
@@ -287,14 +309,15 @@ def calculations(
         if len(values) > 1:
             low = min(figures, key=lambda f: f.value)
             high = max(figures, key=lambda f: f.value)
-            gap = high.value - low.value
+            # compare the amounts as dollars and cents before formatting the result
+            gap = Decimal(str(high.value)) - Decimal(str(low.value))
             listing = "; ".join(
                 f"{f.source} {money(f.value)} [{f.cite}]" for f in figures
             )
             verdict = (
                 f"the sources disagree by {money(gap)}"
-                if gap > TOLERANCE
-                else f"the sources differ by {money(gap)}, within the {money(TOLERANCE)} rounding tolerance"
+                if gap > Decimal(str(tolerance))
+                else f"the sources differ by {money(gap)}, within the {money(tolerance)} rounding tolerance"
             )
             calcs.append(
                 Fact(
@@ -304,7 +327,7 @@ def calculations(
                     item=item,
                     text=f"{period} {item}: {listing}. {verdict[0].upper() + verdict[1:]}.",
                     refs=[f.cite for f in figures],
-                    numbers=[gap],
+                    numbers=[float(gap)],
                 )
             )
         if not figures:
@@ -437,9 +460,13 @@ MONEY_RE = re.compile(
 PCT_RE = re.compile(r"(\d+(?:\.\d+)?)\s?%")
 
 
-def extract_citations(answer: str) -> list[str]:
+def extract_citations(answer: str, allowed: set[str]) -> list[str]:
     cited = []
     for group in CITE_RE.findall(answer):
+        # a full citation can contain punctuation in the uploaded filename
+        if group.strip() in allowed:
+            cited.append(group.strip())
+            continue
         for part in re.split(r"[;,]\s*", group):
             part = part.strip()
             if "!" in part:
@@ -449,10 +476,10 @@ def extract_citations(answer: str) -> list[str]:
 
 def verify_answer(answer: str, evidence: list[Fact]) -> tuple[list[str], list[str]]:
     warnings = []
-    cited = extract_citations(answer)
     allowed = {f.cite for f in evidence if f.kind != "calc"} | {
         r for f in evidence for r in f.refs
     }
+    cited = extract_citations(answer, allowed)
     bad = [c for c in cited if c not in allowed]
     if bad:
         warnings.append(f"Cited cells that were not in the evidence: {', '.join(bad)}")
@@ -505,11 +532,12 @@ def clean_text(text: str) -> str:
 
 
 class Assistant:
-    def __init__(self, facts: list[Fact], use_model: bool = False):
+    def __init__(self, facts: list[Fact], use_model: bool = False, tolerance=TOLERANCE):
         # use the same figures that the audit and standardization display
         self.facts = facts
         self.notes = [fact for fact in facts if fact.kind == "note"]
         self.search = NoteSearch(self.notes)
+        self.tolerance = tolerance
         self.model = os.environ.get("GROQ_MODEL", DEFAULT_MODEL)
         key = os.environ.get("GROQ_API_KEY", "").strip()
         self.client = None
@@ -550,9 +578,9 @@ class Assistant:
                     evidence.append(note)
         return evidence, hf_models
 
-    def ask(self, question: str) -> Result:
+    def ask(self, question: str, previous_scope: str = "") -> Result:
         start = time.perf_counter()
-        parsed = parse_question(question)
+        parsed = resolve_follow_up(parse_question(question), previous_scope)
 
         if parsed.qtype == "blocked":
             answer = (
@@ -586,7 +614,7 @@ class Assistant:
             )
 
         evidence, hf_models = self.gather_evidence(parsed)
-        evidence += calculations(parsed, evidence, self.facts)
+        evidence += calculations(parsed, evidence, self.facts, self.tolerance)
         if not evidence:
             answer = (
                 f'{DECLINE_TEXT} Try naming a quarter and a line item, for example "What was 2024-Q4 revenue?" '
