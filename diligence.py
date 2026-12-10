@@ -288,7 +288,7 @@ def check_coverage(records, periods, required_items, tolerance):
     matrix.index.name = "Required line item"
     issues = []
 
-    def add_issue(kind, period, items, evidence):
+    def add_issue(kind, period, items, evidence, difference=None):
         issues.append(
             {
                 "ID": f"FD-{len(issues) + 1:02d}",
@@ -296,6 +296,7 @@ def check_coverage(records, periods, required_items, tolerance):
                 "Period": period,
                 "Line items": ", ".join(items),
                 "Evidence": evidence,
+                "Difference (USD)": difference,
             }
         )
 
@@ -330,12 +331,13 @@ def check_coverage(records, periods, required_items, tolerance):
 
             # compare the largest and smallest reported amounts across all sources
             amounts = [row["USD"] for row in reported]
-            if max(amounts) - min(amounts) > tolerance:
+            difference = max(amounts) - min(amounts)
+            if difference > tolerance:
                 matrix.loc[item, period] = "Conflict"
                 evidence = " | ".join(
                     f"{dollars(row['USD'])} at {row['Source']}" for row in reported
                 )
-                add_issue("Conflict", period, [item], evidence)
+                add_issue("Conflict", period, [item], evidence, difference)
             else:
                 matrix.loc[item, period] = "Covered"
 

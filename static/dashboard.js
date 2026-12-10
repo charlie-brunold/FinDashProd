@@ -1,6 +1,10 @@
 const uploadForm = document.querySelector("#upload-form");
 const fileInput = document.querySelector("#workbooks");
-const workspace = { files: [], settings: {}, context: "" };
+const workspace = {
+  files: [],
+  settings: {},
+  context: "",
+};
 let busy = false;
 
 document.documentElement.classList.add("has-js");
@@ -13,19 +17,24 @@ function setStatus(element, message, isError = false) {
 }
 
 // keep the uploaded files in the browser and send them with each action
-async function request(action, files, fields) {
+async function post(action, files, fields) {
   const body = new FormData();
   body.append("action", action);
   for (const file of files) body.append("workbook", file);
   for (const [name, value] of Object.entries(fields)) body.append(name, value);
 
   const response = await fetch(uploadForm.getAttribute("action"), { method: "POST", body });
-  const page = new DOMParser().parseFromString(await response.text(), "text/html");
   if (!response.ok) {
+    const page = new DOMParser().parseFromString(await response.text(), "text/html");
     const message = page.querySelector("#review-status")?.textContent.trim();
     throw new Error(message || "FinDash could not complete this request. Try again.");
   }
-  return page;
+  return response;
+}
+
+async function request(action, files, fields) {
+  const response = await post(action, files, fields);
+  return new DOMParser().parseFromString(await response.text(), "text/html");
 }
 
 // prevent another action from replacing the workspace while a request is pending
@@ -74,8 +83,9 @@ async function runReview(files, settings, updateSettings = false) {
     // keep the conversation when settings change for the same uploaded files
     const selected = updateSettings
       ? document.querySelector('[role="tab"][aria-selected="true"]')?.id
-      : "ask-tab";
+      : "findings-tab";
     const thread = updateSettings ? document.querySelector("#chat-thread") : null;
+    const settingsOpen = updateSettings && document.querySelector("#review-settings").open;
     if (thread?.children.length) {
       results.querySelector("#chat-thread").replaceWith(thread);
       results.querySelector("#chat-welcome").hidden = true;
@@ -85,12 +95,14 @@ async function runReview(files, settings, updateSettings = false) {
     document.body.classList.add("has-review");
     workspace.files = files;
     workspace.settings = settings;
-    if (!updateSettings) workspace.context = "";
+    workspace.context = "";
     selectTab(document.getElementById(selected));
     if (updateSettings) {
+      document.querySelector("#review-settings").open = settingsOpen;
       setStatus(document.querySelector("#settings-status"), "Review settings applied.");
     } else {
-      document.querySelector("#ask-tab").focus();
+      document.querySelector("#findings-tab").focus({ preventScroll: true });
+      window.scrollTo({ top: 0 });
     }
   });
 }
@@ -174,13 +186,85 @@ async function exportDraft(action) {
     return;
   }
 
-  const url = URL.createObjectURL(new Blob([field.value], { type: "text/plain;charset=utf-8" }));
+  saveFile(new Blob([field.value], { type: "text/plain;charset=utf-8" }), "findash-client-request.txt");
+  status.textContent = "Draft downloaded.";
+}
+
+function saveFile(blob, filename) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "findash-client-request.txt";
+  link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  status.textContent = "Draft downloaded.";
+}
+
+async function exportReview(button) {
+  const action = button.dataset.download;
+  const figures = action === "export_figures";
+  const status = document.querySelector(figures ? "#figures-status" : "#findings-status");
+  await perform(status, "Preparing CSV…", async () => {
+    const response = await post(action, workspace.files, workspace.settings);
+    saveFile(await response.blob(), figures ? "findash-standardized-figures.csv" : "findash-findings.csv");
+  });
+}
+
+function filterFindings(group) {
+  selectTab(document.querySelector("#findings-tab"));
+  for (const button of document.querySelectorAll("[data-filter]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.filter === group));
+  }
+  let visible = false;
+  for (const section of document.querySelectorAll("[data-finding-group]")) {
+    section.hidden = group !== "all" && section.dataset.findingGroup !== group;
+    visible ||= !section.hidden;
+  }
+  document.querySelector("#empty-findings").hidden = visible;
+}
+
+function selectFigure(period) {
+  const control = document.querySelector("#figure-period");
+  if (!Array.from(control.options).some((option) => option.value === period)) return false;
+  control.value = period;
+  for (const rows of document.querySelectorAll("[data-period]")) {
+    rows.hidden = rows.dataset.period !== period;
+  }
+  return true;
+}
+
+function showFigures(period, cite, openRows = false) {
+  if (!selectFigure(period)) return;
+  selectTab(document.querySelector("#figures-tab"));
+  const details = document.querySelector("#original-rows");
+  for (const row of details.querySelectorAll(".source-highlight")) {
+    row.classList.remove("source-highlight");
+  }
+  if (openRows) details.open = true;
+  const source = cite && Array.from(details.querySelectorAll("tbody:not([hidden]) [data-cite]"))
+    .find((row) => row.dataset.cite === cite);
+  if (source) {
+    source.classList.add("source-highlight");
+    source.focus();
+  } else if (openRows) {
+    details.querySelector("summary").focus();
+  }
+}
+
+function showQuarter(button) {
+  const { quarter, quarterState } = button.dataset;
+  if (quarterState === "reported") {
+    showFigures(quarter);
+    return;
+  }
+  filterFindings(quarterState);
+  const section = Array.from(document.querySelectorAll("[data-finding-group]"))
+    .find((group) => group.dataset.findingGroup === quarterState);
+  const issue = Array.from(section?.querySelectorAll("[data-finding-period]") || [])
+    .find((row) => row.dataset.findingPeriod === quarter);
+  if (issue) {
+    issue.open = true;
+    issue.querySelector("summary").focus();
+  }
 }
 
 document.addEventListener("click", (event) => {
@@ -190,6 +274,16 @@ document.addEventListener("click", (event) => {
     fileInput.click();
   } else if (button.getAttribute("role") === "tab") {
     selectTab(button);
+  } else if (button.hasAttribute("data-settings")) {
+    const settings = document.querySelector("#review-settings");
+    settings.open = !settings.open;
+    if (settings.open) settings.querySelector("input").focus();
+  } else if (button.dataset.filter || button.dataset.group) {
+    filterFindings(button.dataset.filter || button.dataset.group);
+  } else if (button.dataset.quarter) {
+    showQuarter(button);
+  } else if (button.dataset.figurePeriod) {
+    showFigures(button.dataset.figurePeriod, button.dataset.sourceCite, true);
   } else if (button.hasAttribute("data-question") && !busy) {
     selectTab(document.querySelector("#ask-tab"));
     const form = document.querySelector("#chat-form");
@@ -197,6 +291,8 @@ document.addEventListener("click", (event) => {
     form.elements.question.focus();
   } else if (button.hasAttribute("data-draft") && workspace.files.length) {
     void makeDraft(button);
+  } else if (button.hasAttribute("data-download") && workspace.files.length) {
+    void exportReview(button);
   } else if (button.hasAttribute("data-export")) {
     void exportDraft(button.dataset.export);
   }
@@ -215,9 +311,7 @@ document.addEventListener("submit", (event) => {
 
 document.addEventListener("change", (event) => {
   if (event.target.id !== "figure-period") return;
-  for (const quarter of document.querySelectorAll("[data-period]")) {
-    quarter.hidden = quarter.dataset.period !== event.target.value;
-  }
+  selectFigure(event.target.value);
 });
 
 document.addEventListener("keydown", (event) => {

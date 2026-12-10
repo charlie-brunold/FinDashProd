@@ -2,6 +2,16 @@
 
 FinDash reviews quarterly statements from Excel or CSV files. The review starts when you choose or drop your files.
 
+## Demo walkthrough
+
+1. Download the Harbor Toolworks workbook from **Download sample workbook**, then upload it with **Choose files**. The audit checks 28 expected quarters and finds three conflicts, two missing quarters, and two missing line items.
+2. Open the **2025-Q2 Revenue** finding. The income statement reports $1,245,000 and the management summary reports $1,254,000. Choose **View source rows** to see the two workbook cells and their standardized account.
+3. Select **Standardized figures** and open **Account mappings** to show the original labels, recognized accounts, and number of rows. The CSV export includes source references.
+4. Return to the finding and select **Ask about this finding**, then **Send**. Expand the answer sources and select `Management Summary!I6` to highlight that row. For an example that uses commentary, ask “What drove 2025-Q3 revenue growth?”
+5. In **Client request**, select **Create draft**. Edit the draft and use **Copy draft** or **Download draft**.
+
+The walkthrough works without API keys. **Choose files** also accepts your own quarterly Excel or CSV files.
+
 ## Run locally
 
 1. Install the dependencies.
@@ -18,9 +28,9 @@ FinDash reviews quarterly statements from Excel or CSV files. The review starts 
 
 1. Choose or drop your Excel or CSV files.
 2. If you expected more quarters or use a different conflict threshold, change **Review settings**.
-3. Ask a question in **Ask workbook**.
-4. Open a finding to see its source cells or CSV lines.
-5. Use **Source figures** to check one quarter at a time.
+3. Open a finding to see its source cells or CSV lines.
+4. Use **Standardized figures** to check one quarter at a time, inspect original statement rows, and export the normalized rows.
+5. Ask a question in **Ask workbook** and follow figure citations back to the original rows.
 6. Use **Client request** to create a draft from the findings.
 7. Edit the draft before you copy or download it.
 

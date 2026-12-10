@@ -1,11 +1,13 @@
+from csv import DictWriter
 from decimal import Decimal, InvalidOperation
-from io import BytesIO
+from io import BytesIO, StringIO
 from os import getenv
+from pathlib import Path
 from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile
 
 import pandas as pd
-from flask import Flask, render_template, request
+from flask import Flask, Response, render_template, request, send_file
 from openai import OpenAIError
 from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
@@ -27,10 +29,59 @@ app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
 app.jinja_env.filters["money"] = money
 
 FINDING_GROUPS = (
-    ("Missing period", "Missing quarters"),
-    ("Missing item", "Missing line items"),
-    ("Conflict", "Conflicting amounts"),
+    ("Conflict", "conflict", "Conflicting amounts"),
+    ("Missing period", "missing", "Missing quarters"),
+    ("Missing item", "incomplete", "Missing line items"),
 )
+SAMPLE_WORKBOOK = Path(__file__).with_name("data") / "FinDash Integrated Demo.xlsx"
+
+
+def review_overview(audit):
+    groups = [
+        {
+            "id": group_id,
+            "title": title,
+            "issues": [issue for issue in audit.issues if issue["Type"] == kind],
+        }
+        for kind, group_id, title in FINDING_GROUPS
+    ]
+    quarter_states = {}
+    for group in groups:
+        for issue in group["issues"]:
+            quarter_states.setdefault(issue["Period"], group["id"])
+
+    years = {}
+    for period in audit.periods:
+        cells = years.setdefault(period[:4], [None] * 4)
+        cells[int(period[-1]) - 1] = (period, quarter_states.get(period, "reported"))
+    return {
+        "groups": groups,
+        "years": list(years.items()),
+        "reported": len(audit.periods) - len(groups[1]["issues"]),
+        "expected": len(audit.periods),
+        "findings": len(audit.issues),
+        "flagged_quarters": len(quarter_states),
+    }
+
+
+def csv_download(filename, records, fields):
+    output = StringIO(newline="")
+    writer = DictWriter(output, fieldnames=fields)
+    writer.writeheader()
+    for record in records:
+        row = {}
+        for field in fields:
+            value = record[field]
+            # Preserve literal workbook labels when a CSV is opened in Excel.
+            if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+                value = "'" + value
+            row[field] = value if pd.notna(value) else ""
+        writer.writerow(row)
+    return Response(
+        "\ufeff" + output.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 # keep the original workbook row numbers and identify the file when there are several
@@ -116,7 +167,11 @@ def error_response(message, status=400):
     return render_template("index.html", error=message), status
 
 
-# start with an empty workspace and run an audit only after files arrive
+@app.get("/sample-workbook")
+def download_sample():
+    return send_file(SAMPLE_WORKBOOK, as_attachment=True)
+
+
 @app.route("/", methods=["GET", "POST"])
 def home():
     if request.method == "GET":
@@ -155,6 +210,18 @@ def home():
         return answer_question(audit, files, tolerance)
     if action in ("draft", "draft_openai"):
         return render_draft(audit.issues, use_model=action == "draft_openai")
+    if action == "export_findings":
+        return csv_download(
+            "findash-findings.csv", audit.issues,
+            ("ID", "Type", "Period", "Line items", "Difference (USD)", "Evidence"),
+        )
+    if action == "export_figures":
+        rows = audit.source_rows
+        return csv_download(
+            "findash-standardized-figures.csv",
+            rows[rows["Period"].isin(audit.periods)].to_dict("records"),
+            ("Period", "Line item", "USD", "Original label", "Source"),
+        )
 
     figures = quarterly_figures(audit)
     default_figure = next(
@@ -168,13 +235,17 @@ def home():
     return render_template(
         "index.html",
         audit=audit,
-        groups=[
-            (title, [issue for issue in audit.issues if issue["Type"] == kind])
-            for kind, title in FINDING_GROUPS
-        ],
+        overview=review_overview(audit),
         figures=figures,
         default_figure=default_figure,
         review=audit.input_review.to_dict("records"),
+        mappings=(
+            audit.source_rows[audit.source_rows["Period"].isin(audit.periods)]
+            .groupby(["Line item", "Original label"], sort=True)
+            .size()
+            .reset_index(name="Rows")
+            .to_dict("records")
+        ),
         accounts=REQUIRED_ITEMS,
         prompts=suggested_questions(audit),
         start=start,

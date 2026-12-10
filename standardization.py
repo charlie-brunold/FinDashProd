@@ -21,9 +21,17 @@ def split_source(source, include_filename=False):
 # compare the standard accounts side by side with one row per quarter
 def quarterly_figures(audit):
     grouped = defaultdict(list)
+    source_rows = defaultdict(list)
     for row in audit.source_rows.to_dict("records"):
         source, reference = split_source(row["Source"], len(audit.files) > 1)
-        if source == "Ledger" and pd.notna(row["USD"]):
+        has_amount = pd.notna(row["USD"])
+        source_rows[row["Period"]].append({
+            "account": row["Line item"],
+            "label": row["Original label"],
+            "amount": row["USD"] if has_amount else None,
+            "reference": reference,
+        })
+        if source == "Ledger" and has_amount:
             grouped[row["Period"], row["Line item"]].append((row["USD"], reference))
 
     quarters = []
@@ -47,5 +55,7 @@ def quarterly_figures(audit):
         margin = (
             100 * (revenue - cost) / revenue if revenue and cost is not None else None
         )
-        quarters.append({"period": period, "figures": figures, "margin": margin})
+        quarters.append({
+            "period": period, "figures": figures, "margin": margin, "rows": source_rows[period],
+        })
     return quarters

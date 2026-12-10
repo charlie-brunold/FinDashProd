@@ -1,232 +1,312 @@
+{% macro coverage_grid(coverage) %}
+  {% set states = {'reported': 'Reported', 'conflict': 'Conflicting amount', 'incomplete': 'Missing line item', 'missing': 'Missing quarter'} %}
+  <div class="coverage-scroll" tabindex="0" role="region" aria-label="Quarter reporting coverage">
+    <table class="coverage-grid">
+      <thead><tr><th scope="col">Year</th>{% for q in range(1, 5) %}<th scope="col">Q{{ q }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for year, cells in coverage.years|reverse %}
+          <tr><th scope="row">{{ year }}</th>
+            {% for cell in cells %}
+              <td>
+                {% if cell %}
+                  {% set period, state = cell %}
+                  {% set description = period ~ ' · ' ~ states[state] %}
+                  <button type="button" class="quarter {{ state }}" data-quarter="{{ period }}" data-quarter-state="{{ state }}" aria-label="{{ description }}" title="{{ description }}"></button>
+                {% else %}
+                  <span class="quarter outside" title="Outside review range"></span>
+                {% endif %}
+              </td>
+            {% endfor %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="coverage-legend">
+    <span><i class="reported"></i>Reported</span>
+    <span><i class="conflict"></i>Conflict</span>
+    <span><i class="incomplete"></i>Missing item</span>
+    <span><i class="missing"></i>Missing quarter</span>
+  </div>
+{% endmacro %}
+
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>FinDash</title>
+  <meta name="description" content="Find gaps in quarterly statements and trace findings back to the original figures.">
+  <title>FinDash · Financial Review</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
   <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
 </head>
 <body{% if audit %} class="has-review"{% endif %}>
+  <a class="skip-link" href="#workspace">Skip to workspace</a>
   <header class="masthead">
     <div class="masthead-inner">
-      <a class="brand" href="{{ url_for('home') }}">Fin<span>Dash</span></a>
+      <a class="brand" href="{{ url_for('home') }}"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>FinDash</a>
+      <a class="nav-download" href="{{ url_for('download_sample') }}">Download sample workbook <span aria-hidden="true">↓</span></a>
     </div>
   </header>
 
-  <main>
+  <main id="workspace">
     <form id="upload-form" action="{{ url_for('home') }}" method="post" enctype="multipart/form-data">
-      <!-- start with a blank workspace until the analyst supplies files -->
+      <input class="file-input" aria-label="Financial statements" id="workbooks" name="workbook" type="file" accept=".xlsx,.csv" multiple>
       <div class="upload-screen">
-        <h1>Review your financials</h1>
-        <p class="intro">Upload quarterly statements to find missing figures and compare amounts across sources.</p>
-        <div class="drop-target">
-          <span class="upload-mark" aria-hidden="true">↑</span>
-          <h2>Drop statements here</h2>
-          <button class="button primary js-only" type="button" data-choose-files>Choose files</button>
-          <input class="file-input" aria-label="Financial statements" id="workbooks" name="workbook" type="file" accept=".xlsx,.csv" multiple>
-          <noscript><button class="button primary" type="submit">Upload statements</button></noscript>
-          <p>Excel or CSV · 10 MB total</p>
+        <div class="welcome">
+          <div class="welcome-copy">
+            <h1>Review quarterly <span>financials.</span></h1>
+            <p class="intro">Compare statements, find missing or conflicting figures, and trace every finding back to the workbook.</p>
+          </div>
+          <div class="upload-panel">
+            <div class="drop-target">
+              <span class="upload-mark" aria-hidden="true">↑</span>
+              <h2>Upload your statements</h2>
+              <p>Excel or CSV · 10 MB total</p>
+              <button class="button primary upload-button js-only" type="button" data-choose-files>Choose files</button>
+              <p class="drop-hint js-only">or drop your files here</p>
+              <noscript><button class="button secondary" type="submit">Upload files</button></noscript>
+            </div>
+            <details class="format-guide">
+              <summary>Supported file formats</summary>
+              <p>Use quarterly figures in US dollars for one company.</p>
+              <p><strong>Excel</strong> uses an Income Statement sheet, with optional Management Summary and Management Notes tabs. Use a year per column or the CSV layout.</p>
+              <p><strong>CSV</strong> uses <code>period</code>, <code>line_item</code>, and <code>amount</code> columns. Format periods as <code>2025-Q2</code>.</p>
+            </details>
+          </div>
         </div>
-        <details class="format-guide">
-          <summary>File format guide</summary>
-          <p>Use quarterly figures for one company in US dollars.</p>
-          <p><strong>Excel.</strong> Use an Income Statement sheet. You can also include a Management Summary and Management Notes.</p>
-          <p><strong>CSV.</strong> Use <code>period</code>, <code>line_item</code>, and <code>amount</code> columns. Enter quarters as <code>2025-Q2</code>.</p>
-        </details>
+        <section class="workflow" aria-label="Review workflow">
+          <div><span class="workflow-step">01</span><div><h2>Standardize figures</h2><p>Align account names across statements.</p></div></div>
+          <div><span class="workflow-step">02</span><div><h2>Review findings</h2><p>Check gaps and conflicts against the original cells.</p></div></div>
+          <div><span class="workflow-step">03</span><div><h2>Ask and follow up</h2><p>Get cited answers and draft requests for the client.</p></div></div>
+        </section>
       </div>
     </form>
 
-    <p id="review-status" class="notice{% if error %} error{% endif %}" role="status"{% if not error %} hidden{% endif %}>
-      {%- if error %}{{ error }}{% endif -%}
-    </p>
+    <p id="review-status" class="notice{% if error %} error{% endif %}" role="status"{% if not error %} hidden{% endif %}>{{ error or '' }}</p>
 
     <div id="results">
       {% if audit %}
         <header class="review-heading">
           <div>
             <h1>Financial review</h1>
-            <p class="review-summary">{{ audit.periods|length }} {{ 'quarter' if audit.periods|length == 1 else 'quarters' }} checked · {{ audit.issues|length }} {{ 'finding' if audit.issues|length == 1 else 'findings' }}</p>
+            <div class="loaded-files">
+              {% if audit.files|length == 1 %}
+                <span>{{ audit.files[0] }}</span>
+              {% else %}
+                <details><summary>{{ audit.files|length }} files in this review</summary><ul>{% for filename in audit.files %}<li>{{ filename }}</li>{% endfor %}</ul></details>
+              {% endif %}
+              <span class="file-separator" aria-hidden="true">·</span>
+              <span>{{ audit.periods[0] }} to {{ audit.periods[-1] }}</span>
+            </div>
           </div>
-          <button class="button secondary" type="button" data-choose-files>Replace files</button>
+          <div class="review-actions">
+            <button class="button secondary" type="button" data-settings>Review settings</button>
+            <button class="button primary" type="button" data-choose-files>Replace files</button>
+          </div>
         </header>
 
-        <div class="loaded-files">
-          {% if audit.files|length == 1 %}
-            <span>{{ audit.files[0] }}</span>
-          {% else %}
-            <details>
-              <summary>{{ audit.files|length }} files in this review</summary>
-              <ul>{% for filename in audit.files %}<li>{{ filename }}</li>{% endfor %}</ul>
-            </details>
-          {% endif %}
-          <span>{{ audit.periods[0] }} to {{ audit.periods[-1] }}</span>
-        </div>
-
-        <section class="settings" aria-labelledby="settings-heading">
-          <div class="settings-heading">
-            <h2 id="settings-heading">Review settings</h2>
-            <p>Set the quarters you expected to receive and how closely amounts must agree.</p>
-          </div>
+        <details class="settings" id="review-settings"{% if start or end %} open{% endif %}>
+          <summary><strong>Review settings</strong><span>Expected quarters and conflict threshold</span></summary>
           <form id="settings-form">
             <div class="field">
               <label for="start">First expected quarter</label>
-              <input id="start" name="start" placeholder="e.g. 2024-Q1" value="{{ start }}" aria-describedby="start-help">
-              <small id="start-help">Leave blank to use the earliest quarter in your files.</small>
+              <input id="start" name="start" placeholder="{{ audit.periods[0] }}" value="{{ start }}" aria-describedby="start-help">
+              <small id="start-help">Defaults to the earliest quarter in the files.</small>
             </div>
             <div class="field">
               <label for="end">Last expected quarter</label>
-              <input id="end" name="end" placeholder="e.g. 2025-Q4" value="{{ end }}" aria-describedby="end-help">
-              <small id="end-help">Leave blank to use the latest quarter in your files.</small>
+              <input id="end" name="end" placeholder="{{ audit.periods[-1] }}" value="{{ end }}" aria-describedby="end-help">
+              <small id="end-help">Defaults to the latest quarter in the files.</small>
             </div>
             <div class="field">
               <label for="tolerance">Conflict threshold (USD)</label>
               <input id="tolerance" name="tolerance" type="number" min="0" step="0.01" value="{{ tolerance }}" aria-describedby="tolerance-help">
-              <small id="tolerance-help">Flag differences greater than this amount. The default is $1.</small>
+              <small id="tolerance-help">Flag differences greater than this amount.</small>
             </div>
             <button class="button secondary" type="submit">Apply settings</button>
           </form>
           <p id="settings-status" class="notice" role="status" hidden></p>
-        </section>
+        </details>
 
-        <!-- keep all review views tied to the same files -->
-        <div class="tabs" role="tablist" aria-label="Review views">
-          <button id="ask-tab" type="button" role="tab" aria-selected="true" aria-controls="questions">Ask workbook</button>
-          <button id="findings-tab" type="button" role="tab" aria-selected="false" aria-controls="findings" tabindex="-1">Findings</button>
-          <button id="figures-tab" type="button" role="tab" aria-selected="false" aria-controls="figures" tabindex="-1">Source figures</button>
-          <button id="request-tab" type="button" role="tab" aria-selected="false" aria-controls="follow-up" tabindex="-1">Client request</button>
+        <div class="review-metrics" aria-label="Review totals">
+          <div class="metric">
+            <span>Reported quarters</span>
+            <div><strong>{{ overview.reported }}</strong><span> of {{ overview.expected }}</span></div>
+            <meter min="0" max="{{ overview.expected }}" value="{{ overview.reported }}" aria-label="{{ overview.reported }} of {{ overview.expected }} quarters reported"></meter>
+          </div>
+          {% for group in overview.groups %}
+            <button class="metric {{ group.id }}" type="button" data-group="{{ group.id }}">
+              <span>{{ group.title }}</span>
+              <div><strong>{{ group.issues|length }}</strong><span aria-hidden="true">→</span></div>
+            </button>
+          {% endfor %}
         </div>
 
-        <section id="questions" class="chat-workspace" role="tabpanel" aria-labelledby="ask-tab">
-          <div id="chat-welcome">
-            <h2>Ask your workbook</h2>
-            <p>Compare quarters or trace a figure to its source cell.</p>
-            <div class="suggestions">
-              {% for prompt in prompts %}
-                <button type="button" data-question="{{ prompt }}">{{ prompt }} <span aria-hidden="true">↗</span></button>
+        <div class="review-layout">
+          <div class="review-panel">
+            <div class="tabs" role="tablist" aria-label="Review views">
+              <button id="findings-tab" type="button" role="tab" aria-selected="true" aria-controls="findings">Findings</button>
+              <button id="figures-tab" type="button" role="tab" aria-selected="false" aria-controls="figures" tabindex="-1">Standardized figures</button>
+              <button id="ask-tab" type="button" role="tab" aria-selected="false" aria-controls="questions" tabindex="-1">Ask workbook</button>
+              <button id="request-tab" type="button" role="tab" aria-selected="false" aria-controls="follow-up" tabindex="-1">Client request</button>
+            </div>
+
+            <section id="findings" class="view findings" role="tabpanel" aria-labelledby="findings-tab">
+              <div class="view-heading">
+                <div><h2>Review findings</h2><p>{{ overview.findings }} {{ 'finding' if overview.findings == 1 else 'findings' }} across {{ overview.flagged_quarters }} {{ 'quarter' if overview.flagged_quarters == 1 else 'quarters' }}</p></div>
+                {% if audit.issues %}<button class="button secondary compact" type="button" data-download="export_findings">Export CSV <span aria-hidden="true">↓</span></button>{% endif %}
+              </div>
+              <div class="filter-bar" role="group" aria-label="Filter findings">
+                <button type="button" aria-pressed="true" data-filter="all">All findings</button>
+                {% for group in overview.groups %}<button type="button" aria-pressed="false" data-filter="{{ group.id }}">{{ group.title }}</button>{% endfor %}
+              </div>
+              <p class="empty-note" id="empty-findings"{% if audit.issues %} hidden{% endif %}>No findings of this type for the selected quarters.</p>
+              {% for group in overview.groups %}
+                {% if group.issues %}
+                  <section class="finding-group" data-finding-group="{{ group.id }}">
+                    <header><h3><i class="status-dot {{ group.id }}"></i>{{ group.title }}</h3><span>{{ group.issues|length }}</span></header>
+                    {% for issue in group.issues %}
+                      {% set topic = issue['Line items'] %}
+                      {% set prompt = 'What was reported in ' ~ issue.Period ~ '?' if issue.Type == 'Missing period' else 'What does the workbook report for ' ~ issue.Period ~ ' ' ~ (topic|lower) ~ '?' %}
+                      <details class="finding" data-finding-period="{{ issue.Period }}">
+                        <summary>
+                          <span class="finding-date">{{ issue.Period }}</span>
+                          <span>{{ 'Quarterly income statement' if issue.Type == 'Missing period' else topic }}</span>
+                          {% if issue['Difference (USD)'] is not none %}<span class="finding-gap">{{ issue['Difference (USD)']|money }} gap</span>{% endif %}
+                        </summary>
+                        <div class="finding-evidence">
+                          {% for line in issue.Evidence.split(' | ') %}<p>{{ line }}</p>{% endfor %}
+                          <div class="actions">
+                            <button class="text-button" type="button" data-question="{{ prompt }}">Ask about this finding <span aria-hidden="true">→</span></button>
+                            <button class="text-button" type="button" data-figure-period="{{ issue.Period }}">View source rows <span aria-hidden="true">→</span></button>
+                          </div>
+                        </div>
+                      </details>
+                    {% endfor %}
+                  </section>
+                {% endif %}
               {% endfor %}
-            </div>
-          </div>
-          <div id="chat-thread" class="chat-thread" role="log" aria-label="Workbook conversation" aria-live="polite"></div>
-          <form id="chat-form" class="composer">
-            <label for="question">Your question</label>
-            <textarea id="question" name="question" rows="2" maxlength="400" required
-              placeholder="Ask about a quarter, an account, or a difference"></textarea>
-            <div class="composer-controls">
-              {% if can_answer %}
-                <label class="check"><input type="checkbox" name="use_model" value="yes"> Use Groq to write the answer</label>
-              {% else %}
-                <span class="composer-note">Answers cite your uploaded files.</span>
-              {% endif %}
-              <button class="button primary send" type="submit">Send <span aria-hidden="true">↑</span></button>
-            </div>
-          </form>
-          <p id="chat-status" class="notice" role="status" hidden></p>
-        </section>
+              <p id="findings-status" class="notice" role="status" hidden></p>
+            </section>
 
-        <section id="findings" class="view findings" role="tabpanel" aria-labelledby="findings-tab" hidden>
-          <h2>Review findings</h2>
-          {% if not audit.issues %}
-            <p>FinDash found no missing figures or conflicts in the selected quarters.</p>
-          {% endif %}
-          {% for title, issues in groups %}
-            {% if issues %}
-              <section class="finding-group">
-                <header><h3>{{ title }}</h3><span>{{ issues|length }}</span></header>
-                {% for issue in issues %}
-                  {% set topic = issue['Line items'] %}
-                  {% set prompt = 'What was reported in ' ~ issue.Period ~ '?' if issue.Type == 'Missing period' else 'What does the workbook report for ' ~ issue.Period ~ ' ' ~ (topic|lower) ~ '?' %}
-                  <details class="finding">
-                    <summary>
-                      <span class="finding-date">{{ issue.Period }}</span>
-                      <span>{{ 'Quarterly income statement' if issue.Type == 'Missing period' else topic }}</span>
-                    </summary>
-                    <div class="finding-evidence">
-                      {% for line in issue.Evidence.split(' | ') %}<p>{{ line }}</p>{% endfor %}
-                      <button class="text-button" type="button" data-question="{{ prompt }}">Ask about this finding <span aria-hidden="true">↗</span></button>
-                    </div>
-                  </details>
-                {% endfor %}
-              </section>
-            {% endif %}
-          {% endfor %}
-
-          {% if review %}
-            <section class="review-rows">
-              <h3>Rows to check</h3>
-              <p>These rows stayed outside the totals. Check rows with an unreadable date or amount. Leave subtotals and unrelated accounts out.</p>
-              <details>
-                <summary>Show {{ review|length }} {{ 'row' if review|length == 1 else 'rows' }}</summary>
-                <div class="table-scroll" tabindex="0" role="region" aria-label="Rows to check">
-                  <table>
-                    <thead><tr><th scope="col">Original label</th><th scope="col">Why FinDash skipped it</th><th scope="col">Possible match</th><th scope="col">Source</th></tr></thead>
-                    <tbody>
-                      {% for row in review %}
-                        <tr><td>{{ row['Original label'] or '—' }}</td><td>{{ row.Issue }}</td><td>{{ row.Suggestion or '—' }}</td><td>{{ row.Source }}</td></tr>
+            <section id="figures" class="view" role="tabpanel" aria-labelledby="figures-tab" hidden>
+              <div class="view-heading">
+                <div><h2>Standardized figures</h2><p>Income statement amounts, normalized account labels, and the original rows.</p></div>
+                <button class="button secondary compact" type="button" data-download="export_figures">Export CSV <span aria-hidden="true">↓</span></button>
+              </div>
+              <div class="figures-controls">
+                <label class="figure-select" for="figure-period">Quarter
+                  <select id="figure-period">
+                    {% for row in figures|reverse %}<option value="{{ row.period }}"{% if row.period == default_figure %} selected{% endif %}>{{ row.period }}</option>{% endfor %}
+                  </select>
+                </label>
+                <span>USD · Gross margin uses statement revenue and cost of goods sold.</span>
+              </div>
+              <div class="table-scroll" tabindex="0" role="region" aria-label="Quarterly standardized figures">
+                <table class="data-table">
+                  <thead><tr><th scope="col">Account</th><th scope="col">Amount</th><th scope="col">Source</th></tr></thead>
+                  {% for row in figures %}
+                    <tbody data-period="{{ row.period }}"{% if row.period != default_figure %} hidden{% endif %}>
+                      {% for figure in row.figures %}
+                        <tr><th scope="row">{{ accounts[loop.index0] }}</th><td class="number">{{ 'Check sources' if figure.ambiguous else figure.amount|money if figure.amount is not none else '—' }}</td><td class="cell-source">{{ figure.references|join(', ') or '—' }}</td></tr>
                       {% endfor %}
+                      <tr><th scope="row">Gross margin</th><td class="number">{{ '%.1f%%'|format(row.margin) if row.margin is not none else '—' }}</td><td>Calculated</td></tr>
+                    </tbody>
+                  {% endfor %}
+                </table>
+              </div>
+              <details class="subpanel" id="original-rows">
+                <summary>Original statement rows</summary>
+                <div class="table-scroll" tabindex="0" role="region" aria-label="Original statement rows">
+                  <table class="data-table">
+                    <thead><tr><th scope="col">Original label</th><th scope="col">Standardized account</th><th scope="col">Amount</th><th scope="col">Cell or row</th></tr></thead>
+                    {% for row in figures %}
+                      <tbody data-period="{{ row.period }}"{% if row.period != default_figure %} hidden{% endif %}>
+                        {% for source in row.rows %}
+                          <tr data-cite="{{ source.reference }}" tabindex="-1"><td>{{ source.label }}</td><td>{{ source.account }}</td><td class="number">{{ source.amount|money if source.amount is not none else 'Blank' }}</td><td class="cell-source">{{ source.reference }}</td></tr>
+                        {% else %}
+                          <tr><td colspan="4">No recognized rows in this quarter.</td></tr>
+                        {% endfor %}
+                      </tbody>
+                    {% endfor %}
+                  </table>
+                </div>
+              </details>
+              <details class="subpanel">
+                <summary>Account mappings <span>{{ mappings|length }}</span></summary>
+                <div class="table-scroll" tabindex="0" role="region" aria-label="Account mappings">
+                  <table class="data-table">
+                    <thead><tr><th scope="col">Original label</th><th scope="col">Standardized account</th><th scope="col">Rows</th></tr></thead>
+                    <tbody>
+                      {% for row in mappings %}<tr><td>{{ row['Original label'] }}</td><td>{{ row['Line item'] }}</td><td>{{ row.Rows }}</td></tr>{% endfor %}
                     </tbody>
                   </table>
                 </div>
               </details>
-            </section>
-          {% endif %}
-        </section>
-
-        <section id="figures" class="view" role="tabpanel" aria-labelledby="figures-tab" hidden>
-          <div class="view-heading">
-            <div>
-              <h2>Source figures</h2>
-              <p>See the income statement amounts and source references for one quarter.</p>
-            </div>
-            <label class="figure-select" for="figure-period">Quarter
-              <select id="figure-period">
-                {% for row in figures|reverse %}
-                  <option value="{{ row.period }}"{% if row.period == default_figure %} selected{% endif %}>{{ row.period }}</option>
-                {% endfor %}
-              </select>
-            </label>
-          </div>
-          <div class="table-scroll" tabindex="0" role="region" aria-label="Quarterly source figures">
-            <table>
-              <thead><tr><th scope="col">Line item</th><th scope="col">Amount (USD)</th><th scope="col">Source</th></tr></thead>
-              <!-- show one quarter at a time so the source table stays small -->
-              {% for row in figures %}
-                <tbody data-period="{{ row.period }}"{% if row.period != default_figure %} hidden{% endif %}>
-                  {% for figure in row.figures %}
-                    <tr>
-                      <th scope="row">{{ accounts[loop.index0] }}</th>
-                      <td>{{ 'Check sources' if figure.ambiguous else figure.amount|money if figure.amount is not none else '—' }}</td>
-                      <td>{{ figure.references|join(', ') or '—' }}</td>
-                    </tr>
-                  {% endfor %}
-                  <tr><th scope="row">Gross margin</th><td>{{ '%.1f%%'|format(row.margin) if row.margin is not none else '—' }}</td><td>Revenue less cost of goods sold, divided by revenue</td></tr>
-                </tbody>
-              {% endfor %}
-            </table>
-          </div>
-        </section>
-
-        <section id="follow-up" class="view" role="tabpanel" aria-labelledby="request-tab" hidden>
-          <h2>Prepare a client request</h2>
-          {% if audit.issues %}
-            <p>Build an email draft asking the client to supply missing figures or confirm conflicting amounts. FinDash adds the source references.</p>
-            <div class="actions">
-              <button class="button primary" type="button" data-draft="draft">Create draft</button>
-              {% if can_draft %}
-                <button class="button secondary" type="button" data-draft="draft_openai">Draft with OpenAI</button>
+              {% if review %}
+                <details class="subpanel">
+                  <summary>Input rows to check <span>{{ review|length }}</span></summary>
+                  <div class="table-scroll" tabindex="0" role="region" aria-label="Input rows to check">
+                    <table class="data-table">
+                      <thead><tr><th scope="col">Original label</th><th scope="col">Why it was skipped</th><th scope="col">Possible match</th><th scope="col">Source</th></tr></thead>
+                      <tbody>
+                        {% for row in review %}<tr><td>{{ row['Original label'] or '—' }}</td><td>{{ row.Issue }}</td><td>{{ row.Suggestion or '—' }}</td><td class="cell-source">{{ row.Source }}</td></tr>{% endfor %}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
               {% endif %}
-            </div>
-            {% if can_draft %}
-              <p class="subtle">OpenAI receives the types of findings, quarters, and account names. FinDash adds figures and sources locally.</p>
-            {% else %}
-              <p class="subtle">The standard draft works without an API key. An OpenAI key enables custom wording.</p>
-            {% endif %}
-            <p id="draft-status" class="notice" role="status" hidden></p>
-            <div id="draft-output"></div>
-          {% else %}
-            <p>There are no findings to include in a client request.</p>
-          {% endif %}
-        </section>
+              <p id="figures-status" class="notice" role="status" hidden></p>
+            </section>
+
+            <section id="questions" class="view chat-workspace" role="tabpanel" aria-labelledby="ask-tab" hidden>
+              <div id="chat-welcome">
+                <h2>Ask your workbook</h2>
+                <p>Compare quarters, trace a value, or look up management commentary.</p>
+                <div class="suggestions">
+                  {% for prompt in prompts %}<button type="button" data-question="{{ prompt }}">{{ prompt }} <span aria-hidden="true">→</span></button>{% endfor %}
+                </div>
+              </div>
+              <div id="chat-thread" class="chat-thread" role="log" aria-label="Workbook conversation" aria-live="polite"></div>
+              <form id="chat-form" class="composer">
+                <label for="question">Your question</label>
+                <textarea id="question" name="question" rows="2" maxlength="400" required placeholder="Ask about a quarter, an account, or a difference"></textarea>
+                <div class="composer-controls">
+                  {% if can_answer %}
+                    <label class="check"><input type="checkbox" name="use_model" value="yes"> Use Groq to write the answer</label>
+                  {% else %}
+                    <span class="composer-note">Answers include workbook references.</span>
+                  {% endif %}
+                  <button class="button primary send" type="submit">Send <span aria-hidden="true">↑</span></button>
+                </div>
+              </form>
+              <p id="chat-status" class="notice" role="status" hidden></p>
+            </section>
+
+            <section id="follow-up" class="view" role="tabpanel" aria-labelledby="request-tab" hidden>
+              <h2>Prepare a client request</h2>
+              {% if audit.issues %}
+                <p>Draft an email about the missing figures and conflicts in this review. The draft includes workbook references.</p>
+                <div class="actions">
+                  <button class="button primary" type="button" data-draft="draft">Create draft</button>
+                  {% if can_draft %}<button class="button secondary" type="button" data-draft="draft_openai">Draft with OpenAI</button>{% endif %}
+                </div>
+                {% if can_draft %}<p class="subtle">OpenAI receives issue types, quarters, and account names. FinDash adds figures and sources locally.</p>{% endif %}
+                <p id="draft-status" class="notice" role="status" hidden></p>
+                <div id="draft-output"></div>
+              {% else %}
+                <p>There are no findings to include in a client request.</p>
+              {% endif %}
+            </section>
+          </div>
+
+          <aside class="coverage-panel" aria-labelledby="coverage-heading">
+            <h2 id="coverage-heading">Quarter coverage</h2>
+            <p>Select a quarter to open its figures or findings.</p>
+            {{ coverage_grid(overview) }}
+          </aside>
+        </div>
       {% endif %}
     </div>
   </main>
