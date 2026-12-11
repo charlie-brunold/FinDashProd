@@ -23,7 +23,7 @@
       {% if item.status != 'open' %}<p class="status-note">{{ 'Resolved' if item.status == 'resolved' else 'Dismissed' }}</p>{% endif %}
     </div>
     <div class="flag-actions">
-      <button type="button" class="button plain small" data-refs='{{ item.refs|tojson }}' data-title="{{ item.title }}">Show source</button>
+      <button type="button" class="button plain small" data-source-references data-refs='{{ item.refs|tojson }}' data-title="{{ item.title }}">Show source</button>
       <form method="post" action="{{ url_for('deals.update_flag', deal_id=deal.id, flag_id=item.id) }}">
         <input type="hidden" name="tab" value="{{ tab }}">
         {% if item.status == 'open' %}

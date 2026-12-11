@@ -12,7 +12,7 @@ from app.deals.addbacks.review import CATEGORY_NAMES, addback_summary
 from app.deals.audit.events import list_entries, log
 from app.deals.health_check.rules import fmt_money
 from app.deals.insights import MAX_QUESTION_LENGTH, ask_insights, collect_evidence, validate_answer
-from app.deals.model_client import api_key
+from app.deals.model_client import groq_enabled
 from app.deals.outputs.documents import (
     generate_memo,
     generate_questions,
@@ -38,8 +38,22 @@ from app.paths import REPO_ROOT
 bp = Blueprint("deals", __name__, url_prefix="/deals", template_folder="templates")
 
 DEMO_DIR = REPO_ROOT / "demo"
-DEMO_COMPANY = "Bean & Barrel Coffee Co."
-DEMO_FILES = ("bean_and_barrel_financials.xlsx", "bean_and_barrel_cim.pdf")
+DEFAULT_DEMO = "bean-and-barrel"
+DEMO_PRESETS = {
+    DEFAULT_DEMO: {
+        "company": "Bean & Barrel Coffee Co.",
+        "description": "A fictional coffee chain with three years of financials and six issues to review.",
+        "button": "Load demo deal",
+        "files": ("bean_and_barrel_financials.xlsx", "bean_and_barrel_cim.pdf"),
+    },
+    "cairnwell": {
+        "company": "Cairnwell Microdevices",
+        "description": "A fictional chip manufacturer with four years of financials, a management report, and a seller pitch.",
+        "button": "Load Cairnwell demo",
+        "files": ("cairnwell_financials.xlsx", "cairnwell_seller_cim.pdf"),
+        "built_in_rules": True,
+    },
+}
 TABS = (
     ("upload", "Upload"),
     ("standardized", "Standardized"),
@@ -132,15 +146,18 @@ def short(text, limit=48):
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def create_deal(company, workbook, pdf=None):
+def create_deal(company, workbook, pdf=None, *, preset=None):
     connection = db()
     deal_id = storage.create_deal(connection, company)
     try:
+        if preset is not None:
+            log(connection, deal_id, "user", "demo deal loaded", {
+                "preset": preset, "built_in_rules": DEMO_PRESETS[preset].get("built_in_rules", False),
+            })
         process_deal(connection, deal_id, workbook, pdf)
     except Exception:
         connection.rollback()
         raise
-    connection.commit()
     return deal_id
 
 
@@ -151,7 +168,7 @@ def render_list(error=None, status=200):
         "SELECT d.*, (SELECT COUNT(*) FROM flags f WHERE f.deal_id = d.id AND f.status = 'open') AS open_flags"
         " FROM deals d ORDER BY d.id DESC"
     ).fetchall()
-    return render_template("deals/list.html", deals=deals, error=error, terms=TERMS), status
+    return render_template("deals/list.html", deals=deals, demos=DEMO_PRESETS, error=error, terms=TERMS), status
 
 
 @bp.get("")
@@ -188,17 +205,25 @@ def deal_create():
     return back(deal_id, "upload")
 
 
-@bp.post("/demo")
-def load_demo():
+@bp.post("/demo", defaults={"preset": DEFAULT_DEMO})
+@bp.post("/demo/<preset>")
+def load_demo(preset):
+    demo = DEMO_PRESETS.get(preset)
+    if demo is None:
+        abort(404)
+    try:
+        workbook, pdf = [(name, (DEMO_DIR / name).read_bytes()) for name in demo["files"]]
+    except FileNotFoundError:
+        return redirect(url_for("deals.deal_list", error="FinDash could not find the files for this demo."))
+
     connection = db()
-    # remove earlier demo deals so mappings approved while filming are not "learned" by the next run
-    for old in connection.execute("SELECT id FROM deals WHERE company_name = ?", (DEMO_COMPANY,)).fetchall():
-        connection.execute("DELETE FROM deals WHERE id = ?", (old["id"],))
-    workbook, pdf = (DEMO_DIR / name for name in DEMO_FILES)
-    if not workbook.exists():
-        return redirect(url_for("deals.deal_list", error="Demo files are missing. Run python demo/make_demo.py."))
-    deal_id = create_deal(DEMO_COMPANY, (workbook.name, workbook.read_bytes()), (pdf.name, pdf.read_bytes()))
-    log(connection, deal_id, "user", "demo deal loaded", {})
+    # Reset only earlier loads of this preset. Keep manual uploads with the same company name.
+    connection.execute(
+        "DELETE FROM deals WHERE company_name = ? AND EXISTS ("
+        "SELECT 1 FROM audit_log WHERE deal_id = deals.id AND action = 'demo deal loaded')",
+        (demo["company"],),
+    )
+    deal_id = create_deal(demo["company"], workbook, pdf, preset=preset)
     return back(deal_id, "upload", "Demo deal loaded. Follow the steps in the sidebar.")
 
 
@@ -278,7 +303,8 @@ def deal_page(deal_id):
         has_pdf=any(f["type"] == "pdf" for f in files),
         questions=questions, memo=memo, memo_row=memo_row, metrics=metrics, latest=latest,
         audit=list_entries(connection, deal_id),
-        uncalculated=uncalculated, cells=cell_index(connection, deal_id), tabs=TABS, terms=TERMS, model_ready=bool(api_key()),
+        uncalculated=uncalculated, cells=cell_index(connection, deal_id), tabs=TABS, terms=TERMS,
+        model_ready=groq_enabled(connection, deal_id),
         insights_ready=bool(configured_api_key()), max_question_length=MAX_QUESTION_LENGTH,
     )
 

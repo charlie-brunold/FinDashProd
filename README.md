@@ -108,6 +108,23 @@ Every number, flag and quote opens the original cell or PDF page in a side panel
 
 Select **Load demo deal** for Bean & Barrel Coffee Co., a fictional coffee chain with six planted issues. To rebuild the demo files, run `python demo/make_demo.py`.
 
+### Cairnwell Microdevices class demo
+
+Cairnwell is a fictional chip manufacturer that seeks a majority investor. Shipments increased in FY2025 while wafer yield and gross margin decreased.
+
+Select **Load Cairnwell demo** on the **Deals** page. For a manual upload, use the [Excel workbook](demo/cairnwell_financials.xlsx) and [seller PDF](demo/cairnwell_seller_cim.pdf).
+
+The Cairnwell preset uses built-in rules for the walkthrough. Deal Insights uses OpenAI if the server has a key.
+
+1. In **Standardized**, approve *Fab overhead and support* as operating expenses. The FY2025 total changes from $30.0 million to $35.6 million.
+2. In **Health Check**, open the FY2025 revenue conflict. The income statement shows $176 million and the management report shows $188 million.
+3. Open the FY2025 retained earnings flag. Check the $3 million dividend on the workbook's **Cash Flow** sheet before you assess the flag.
+4. In **Add-backs**, reject *One-time yield recovery costs*. The cost appears in all four years. FY2025 analyst adjusted EBITDA decreases from $24.38 million to $19.18 million.
+5. In **Pitch vs Reality**, open page 2 of the seller PDF. Compare the 24% revenue growth claim with the workbook's 15.8%. The seller's FY2026 forecast has no workbook comparison.
+6. In **Outputs**, generate questions and a memo. Download the memo as a PDF.
+
+### Deal Insights
+
 Open **Deal Insights** and select **Prioritize follow-ups** or **Chart revenue**. Select **Ask about this deal**.
 Select a source in the answer or chart to inspect the evidence.
 

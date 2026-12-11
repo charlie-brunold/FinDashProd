@@ -15,15 +15,17 @@
   <div class="list-grid">
     <section class="group" aria-labelledby="demo-title">
       <h2 class="group-title" id="demo-title">Try it with sample data</h2>
+      {% for preset, demo in demos.items() %}
       <div class="panel demo-panel">
         <div class="demo-copy">
-          <h3>Bean &amp; Barrel Coffee Co.</h3>
-          <p>A fictional coffee chain with three years of financials and a pitch deck. Six problems are planted in it for FinDash to find.</p>
+          <h3>{{ demo.company }}</h3>
+          <p>{{ demo.description }}</p>
         </div>
-        <form action="{{ url_for('deals.load_demo') }}" method="post" data-busy="Loading the demo deal">
-          <button class="button filled large" type="submit">Load demo deal</button>
+        <form action="{{ url_for('deals.load_demo', preset=preset) }}" method="post" data-busy="Loading the demo deal">
+          <button class="button filled large" type="submit">{{ demo.button }}</button>
         </form>
       </div>
+      {% endfor %}
     </section>
 
     <section class="group" aria-labelledby="new-title">

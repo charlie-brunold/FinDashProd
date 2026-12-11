@@ -188,6 +188,7 @@ a.pill:hover { text-decoration: none; filter: brightness(.96); }
 .list-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
 .list-grid .group-title { margin-top: 0; }
 .demo-panel { padding: 22px; display: grid; gap: 18px; }
+.demo-panel + .demo-panel { margin-top: 12px; }
 .demo-panel h3 { font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
 .demo-panel p { color: var(--label-2); margin-top: 6px; }
 .form-panel { padding: 6px 16px 16px; display: grid; gap: 10px; }

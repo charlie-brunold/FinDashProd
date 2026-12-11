@@ -6,10 +6,13 @@ import re
 from io import BytesIO
 
 from app.deals import storage
+from app.deals.addbacks.review import addback_summary
+from app.deals.pitch_vs_reality.claims import compare_claims
+from app.paths import REPO_ROOT
 
 
-def load_demo(client):
-    response = client.post("/deals/demo")
+def load_demo(client, path="/deals/demo"):
+    response = client.post(path)
     assert response.status_code == 302
     deal_id = int(re.search(r"/deals/(\d+)", response.headers["Location"]).group(1))
     return deal_id, client.get(f"/deals/{deal_id}").data.decode()
@@ -123,6 +126,77 @@ def test_loading_demo_twice_starts_fresh(client):
     assert deal_id == 2
     assert html.count("needs-approval") >= 1  # the earlier demo's approvals are not learned
     assert client.get("/deals/1").status_code == 404
+
+
+def test_cairnwell_preset_surfaces_source_conflicts_and_recalculates(client, db, monkeypatch):
+    def unexpected_groq_call(*args):
+        raise AssertionError("The Cairnwell preset uses built-in rules.")
+
+    monkeypatch.setenv("GROQ_API_KEY", "test-groq-key")
+    monkeypatch.setattr("app.deals.model_client.ask_model", unexpected_groq_call)
+    assert b'action="/deals/demo/cairnwell"' in client.get("/deals").data
+    deal_id, html = load_demo(client, "/deals/demo/cairnwell")
+    path = f"/deals/{deal_id}"
+    assert "Cairnwell Microdevices" in html
+    assert "Built-in suggestions on" in html
+    assert dict(db.execute("SELECT sheet_name, statement_type FROM sheet_types").fetchall()) == {
+        "Income Statement": "income_statement",
+        "Management P&L": "income_statement",
+        "Balance Sheet": "balance_sheet",
+        "EBITDA Bridge": "adjustments",
+        "Cash Flow": "cash_flow",
+        "Fab Metrics": "other",
+    }
+
+    issues = {row["rule_key"]: row for row in flags(deal_id)}
+    conflict = issues["tie_out:sheets:revenue:FY2025:Management P&L"]
+    detail = json.loads(conflict["detail_json"])
+    assert (detail["used_value"], detail["other_value"]) == (176_000_000, 188_000_000)
+    assert len(json.loads(conflict["source_refs"])) == 2
+    assert {"missing:taxes:FY2025", "tie_out:balance:FY2025", "tie_out:gross_profit:FY2024",
+            "swing:gross_margin:FY2025", "addback:math:FY2025", "addback:recurring:yield recovery"} <= issues.keys()
+    cards = compare_claims(db, deal_id)
+    assert [card["status"] for card in cards] == ["match", "mismatch", "mismatch", "mismatch", "unchecked"]
+    growth = cards[1]["claim"]
+    page = client.get(f"{path}/page", query_string={"file_id": growth["file_id"], "page": 2})
+    assert "Revenue grew 24% in FY2025." in page.json["text"]
+
+    mappings = dict(db.execute("SELECT source_row_label, id FROM mappings WHERE deal_id = ?", (deal_id,)).fetchall())
+    approval = client.post(f"{path}/mappings/{mappings['Fab overhead and support']}", data={"action": "approve"})
+    assert approval.status_code == 302
+    opex = db.execute(
+        "SELECT value FROM standard_values WHERE deal_id = ? AND standard_line_item = 'operating_expenses' AND period = 'FY2025'",
+        (deal_id,),
+    ).fetchone()
+    assert opex["value"] == 35_600_000
+    assert addback_summary(db, deal_id)["totals"][-1]["analyst"] == 24_380_000
+    rejection = client.post(f"{path}/addbacks/{mappings['One-time yield recovery costs']}", data={"decision": "rejected"})
+    assert rejection.status_code == 302
+    assert addback_summary(db, deal_id)["totals"][-1]["analyst"] == 19_180_000
+    assert client.post(f"{path}/questions").status_code == 302
+    assert client.post(f"{path}/memo").status_code == 302
+    assert client.get(f"{path}/memo.pdf").data.startswith(b"%PDF")
+    assert "llm call failed" not in audit_actions(deal_id)
+
+
+def test_cairnwell_reload_preserves_other_deals_and_manual_uploads(client):
+    bean_id, _ = load_demo(client)
+    first_id, _ = load_demo(client, "/deals/demo/cairnwell")
+    demo = REPO_ROOT / "demo"
+    response = client.post("/deals", data={
+        "company_name": "Cairnwell Microdevices",
+        "workbook": (BytesIO((demo / "cairnwell_financials.xlsx").read_bytes()), "financials.xlsx"),
+        "cim": (BytesIO((demo / "cairnwell_seller_cim.pdf").read_bytes()), "seller.pdf"),
+    }, content_type="multipart/form-data")
+    assert response.status_code == 302
+    manual_id = int(re.search(r"/deals/(\d+)", response.location).group(1))
+    assert {row["title"] for row in flags(manual_id)} == {row["title"] for row in flags(first_id)}
+
+    load_demo(client, "/deals/demo/cairnwell")
+    assert client.get(f"/deals/{first_id}").status_code == 404
+    assert client.get(f"/deals/{bean_id}").status_code == 200
+    assert client.get(f"/deals/{manual_id}").status_code == 200
+    assert client.post("/deals/demo/unknown").status_code == 404
 
 
 def test_upload_validation(client):
