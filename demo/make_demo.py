@@ -17,7 +17,7 @@ from openpyxl.styles import Font
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from simple_pdf import build_pdf  # noqa: E402
+from app.deals.outputs.pdf import build_pdf  # noqa: E402
 
 YEARS = ("FY2023", "FY2024", "FY2025")
 

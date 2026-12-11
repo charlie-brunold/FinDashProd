@@ -26,6 +26,28 @@ The walkthrough works without API keys. **Choose files** also accepts your own q
 
 On macOS, AirPlay Receiver uses port 5000. If the page does not load, run `python -m flask --app main run --port 5050` and open http://127.0.0.1:5050.
 
+## Repository layout
+
+```text
+main.py                         Flask and Gunicorn entry point
+app/
+  deals/
+    upload/                     Excel and PDF parsers and sheet classification
+    standardization/            Account mappings and the standard template
+    health_check/               Financial checks and flags
+    addbacks/                   EBITDA add-back checks and totals
+    pitch_vs_reality/           Claims from the pitch deck and workbook comparisons
+    outputs/                    Questions, memos, and PDF export
+    audit/                      Audit log records
+    templates/deals/tabs/       One template per deal tab
+  quarterly_review/             Workbook audit, figures, assistant, and client request
+  static/                       Stylesheets, JavaScript, and fonts
+demo/                           Deal demo files and generator
+tests/                          Deal workspace and quarterly review tests
+```
+
+`app/deals/routes.py` handles deal requests. `app/deals/workflow.py` runs the checks after an upload or a mapping change.
+
 ## Review a workbook
 
 1. Choose or drop your Excel or CSV files.
@@ -74,8 +96,8 @@ Gunicorn serves the Flask application from `main:app`.
 The **Deal workspace** at `/deals` reviews a private equity target. Upload the company's Excel financials and, optionally, its pitch deck (CIM) as a PDF. FinDash then works through seven tabs:
 
 1. **Upload** reads every cell and detects each sheet's statement type. Change a type from its dropdown.
-2. **Standardized** maps the seller's row labels to `standard_template.json`. Mappings below 80% confidence are highlighted and need approval. Approved labels are reused on later deals.
-3. **Health Check** runs rules in `health.py`: missing required fields, tie-outs and year-over-year swings above 20% (`FINDASH_SWING_THRESHOLD`).
+2. **Standardized** maps the seller's row labels to `app/deals/standardization/standard_template.json`. Mappings below 80% confidence need approval. FinDash uses approved mappings on later deals.
+3. **Health Check** uses the rules in `app/deals/health_check/rules.py`. The rules check for missing fields, tie-out differences, and year-over-year changes above 20%. Set `FINDASH_SWING_THRESHOLD` to change the limit.
 4. **Add-backs** checks the seller's EBITDA adjustments for recurring "one-time" costs, large items and bridge math. Accept or reject each add-back to get the analyst's adjusted EBITDA.
 5. **Pitch vs Reality** compares claims quoted from the CIM with the same figures computed from the workbook. A claim is discarded if its quote is not on its page.
 6. **Outputs** drafts one question per open flag and a memo. Download the memo as Markdown or PDF.

@@ -1,0 +1,69 @@
+    <section class="view" id="outputs" role="tabpanel" aria-labelledby="tab-outputs" tabindex="-1" hidden>
+      <h2 class="title">Outputs</h2>
+      <p class="intro">Questions for the seller's management, one for each open issue, and a short memo for your team.</p>
+      <div class="outputs">
+        <section class="panel output" aria-labelledby="questions-title">
+          <header class="output-header">
+            <h3 id="questions-title">Questions for the seller</h3>
+            <div class="button-row">
+              {% if questions %}<button type="button" class="button plain small" data-copy="#question-text">Copy all</button>{% endif %}
+              <form method="post" action="{{ url_for('deals.make_questions', deal_id=deal.id) }}" data-busy="Writing questions"><button class="button {{ 'tinted' if questions else 'filled' }} small">{{ 'Write again' if questions else 'Write questions' }}</button></form>
+            </div>
+          </header>
+          {% if questions %}
+            <ol class="questions" role="list">
+              {% for q in questions %}
+                <li>
+                  <form method="post" action="{{ url_for('deals.edit_question', deal_id=deal.id, question_id=q.id) }}" class="question" data-busy="Saving">
+                    <label class="visually-hidden" for="q-{{ q.id }}">Question {{ loop.index }}</label>
+                    <textarea id="q-{{ q.id }}" name="text" rows="2" data-autosize>{{ q.text }}</textarea>
+                    <div class="question-meta">
+                      <a href="#flag-{{ q.flag_id }}" data-flag="{{ q.flag_id }}">{{ severity(q.severity) }} {{ q.flag_title }}</a>
+                      <button class="button filled small" data-save hidden>Save</button>
+                    </div>
+                  </form>
+                </li>
+              {% endfor %}
+            </ol>
+            <textarea id="question-text" hidden>{% for q in questions %}{{ loop.index }}. {{ q.text }}
+{% endfor %}</textarea>
+          {% else %}
+            <p class="empty">FinDash writes one question for each of the {{ open_flags|length }} open issues.</p>
+          {% endif %}
+        </section>
+
+        <section class="panel output" aria-labelledby="memo-title">
+          <header class="output-header">
+            <h3 id="memo-title">Memo</h3>
+            <div class="button-row">
+              {% if memo %}
+                <a class="button plain small" href="{{ url_for('deals.memo_pdf_download', deal_id=deal.id) }}" download>PDF</a>
+                <a class="button plain small" href="{{ url_for('deals.memo_md', deal_id=deal.id) }}" download>Markdown</a>
+              {% endif %}
+              <form method="post" action="{{ url_for('deals.make_memo', deal_id=deal.id) }}" data-busy="Writing the memo"><button class="button {{ 'tinted' if memo else 'filled' }} small">{{ 'Write again' if memo else 'Write memo' }}</button></form>
+            </div>
+          </header>
+          {% if memo %}
+            <div class="memo">
+              <h4>Overview</h4>
+              <p>{{ memo.overview }}</p>
+              <h4>Key numbers</h4>
+              <dl class="key-numbers">
+                {% for m in metrics %}<div><dt>{{ m.name }}</dt><dd><button type="button" class="num" data-cells='{{ m.cells|tojson }}' data-title="{{ m.name }}">{{ m.text }}</button></dd></div>{% endfor %}
+              </dl>
+              <h4>Top risks</h4>
+              <ul>
+                {% for r in memo.top_risks %}<li>{{ r.text }} <a href="#flag-{{ r.flag_id }}" data-flag="{{ r.flag_id }}" class="flag-link">See issue</a>{% if r.flag_id not in flag_titles %} <span class="pill">No longer open</span>{% endif %}</li>{% else %}<li>No open issues.</li>{% endfor %}
+              </ul>
+              {% if memo.dropped_risks %}<p class="footnote">{{ memo.dropped_risks }} sentence{{ ' was' if memo.dropped_risks == 1 else 's were' }} left out because {{ 'it' if memo.dropped_risks == 1 else 'they' }} didn't point to an issue.</p>{% endif %}
+              <h4>Open questions</h4>
+              <ol>{% for q in memo.open_questions %}<li>{{ q }}</li>{% else %}<li>Write the questions first, then write the memo again to include them.</li>{% endfor %}</ol>
+              <p class="footnote">Written {{ memo_row.created_at.replace('T', ' ')[:16] }} UTC. Key numbers come from the spreadsheet, not from AI.</p>
+            </div>
+          {% else %}
+            <p class="empty">The memo sums up the key numbers and the biggest risks. Each risk links to its issue.</p>
+          {% endif %}
+        </section>
+      </div>
+      {{ continue_to('audit', 'Audit') }}
+    </section>

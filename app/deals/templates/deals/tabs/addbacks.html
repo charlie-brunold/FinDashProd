@@ -1,0 +1,71 @@
+<section class="view" id="addbacks" role="tabpanel" aria-labelledby="tab-addbacks" tabindex="-1" hidden>
+  <h2 class="title">Add-backs</h2>
+  <p class="intro">Sellers raise {{ term('ebitda', 'EBITDA') }} by adding back costs they call one-time. Turn off any {{ term('addback', 'add-back') }} you don't accept, and FinDash recalculates your number.</p>
+
+  {% if addbacks.totals %}
+    <div class="ebitda-strip">
+      {% for t in addbacks.totals %}
+        <div class="panel ebitda-year">
+          <h3>{{ t.period }}</h3>
+          <dl>
+            <div><dt>Reported EBITDA</dt><dd>{{ num(t.reported.value if t.reported else none, t.reported.cells if t.reported else []) }}</dd></div>
+            <div><dt>Seller's adjusted</dt><dd>{{ num(t.seller.value if t.seller else none, t.seller.cells if t.seller else []) }}</dd></div>
+            <div class="yours"><dt>Your adjusted</dt><dd>{{ num(t.analyst, t.analyst_cells) }}</dd></div>
+          </dl>
+          {% if t.seller and t.analyst is not none and (t.seller.value - t.analyst)|abs > 0.5 %}
+            <p class="delta">{{ (t.analyst - t.seller.value)|usd }} vs the seller</p>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+  {% set math = flags|selectattr('rule_key', 'startswith', 'addback:math')|list %}
+  {% if math %}<ul class="panel list flag-list" role="list">{% for item in math %}{{ flag_row(item, 'addbacks') }}{% endfor %}</ul>{% endif %}
+
+  {% if addbacks.rows %}
+    <h3 class="group-title">The seller's add-backs</h3>
+    <ul class="panel list addback-list" role="list">
+      {% for row in addbacks.rows %}
+        {% set review = row.review %}
+        {% set accepted = not review or review.decision == 'accepted' %}
+        <li class="addback-row{{ '' if accepted else ' rejected' }}">
+          <div class="addback-main">
+            <div class="addback-title">
+              <h4>{{ row.label }}</h4>
+              {% for f in row.flags %}<a class="pill {{ 'danger' if f.severity == 'high' else 'warn' }}" href="#flag-{{ f.id }}" data-flag="{{ f.id }}" title="{{ f.title }}">{{ 'Comes back every year' if 'recurring' in f.rule_key else 'Large' }}</a>{% endfor %}
+            </div>
+            {% if review %}
+              <p class="ai-note{{ ' low' if review.confidence < threshold }}">
+                <span class="ai-label">{{ addback_categories[review.category] }}</span>
+                {{ review.note }}
+                <small>Suggested by {{ 'AI' if model_ready else 'built-in rules' }}, {{ (review.confidence * 100)|round|int }}% sure.{% if review.confidence < threshold %} Check before you accept.{% endif %}</small>
+              </p>
+            {% endif %}
+            <dl class="amounts">
+              {% for p in addbacks.periods %}
+                <div><dt>{{ p }}</dt><dd>{% if p in row.amounts %}{{ num(row.amounts[p][0], row.amounts[p][1]) }}{% if row.share[p] is not none %}<small>{{ row.share[p]|pct }} of EBITDA</small>{% endif %}{% else %}<span class="num empty" aria-label="No value">–</span>{% endif %}</dd></div>
+              {% endfor %}
+            </dl>
+          </div>
+          {% if review %}
+            <form method="post" action="{{ url_for('deals.update_addback', deal_id=deal.id, mapping_id=row.mapping.id) }}" class="switch-form">
+              <input type="hidden" name="decision" value="{{ 'rejected' if accepted else 'accepted' }}">
+              <button class="switch" role="switch" aria-checked="{{ 'true' if accepted else 'false' }}" aria-label="Accept {{ row.label }}">
+                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                <span class="switch-label">{{ 'Accepted' if accepted else 'Rejected' }}</span>
+              </button>
+            </form>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+    {% set others = flags|selectattr('category', 'equalto', 'addback')|rejectattr('rule_key', 'startswith', 'addback:math')|list %}
+    {% if others %}
+      <h3 class="group-title">Add-back issues</h3>
+      <ul class="panel list flag-list" role="list">{% for item in others %}{{ flag_row(item, 'addbacks') }}{% endfor %}</ul>
+    {% endif %}
+  {% else %}
+    <p class="panel empty">No add-backs found. On the Upload step, set the adjustments sheet to "EBITDA adjustments".</p>
+  {% endif %}
+  {{ continue_to('pitch', 'Pitch vs Reality') }}
+</section>

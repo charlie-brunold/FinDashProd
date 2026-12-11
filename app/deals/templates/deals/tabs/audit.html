@@ -1,0 +1,26 @@
+<section class="view" id="audit" role="tabpanel" aria-labelledby="tab-audit" tabindex="-1" hidden>
+  <h2 class="title">Audit</h2>
+  <p class="intro">Everything that happened on this deal, newest first: uploads, mappings, approvals, edits, and every AI request.</p>
+  <ol class="panel list timeline" role="list">
+    {% for entry in audit %}
+      {% set p = entry.payload %}
+      <li>
+        <span class="actor {{ entry.actor }}">{{ {'user': 'You', 'system': 'FinDash', 'llm': 'AI'}[entry.actor] }}</span>
+        <div class="event">
+          <strong>{{ entry.action|capitalize|replace('Llm', 'AI') }}</strong>
+          <span class="event-detail">
+            {%- if p.prompt %}{{ p.prompt|replace('_', ' ') }}, {{ 'built-in rules' if p.model == 'offline-rules' else p.model }}{% endif -%}
+            {%- if p.label %}{{ p.label }}{% endif -%}
+            {%- if p.title %}{{ p.title }}{% endif -%}
+            {%- if p.filename %}{{ p.filename }}{% endif -%}
+            {%- if p.sheet and not p.label %}{{ p.sheet }}{% endif -%}
+          </span>
+          <details><summary>Details</summary><pre>{{ p|tojson(indent=2) }}</pre></details>
+        </div>
+        <time datetime="{{ entry.timestamp }}">{{ entry.timestamp.replace('T', ' ')[:16] }}</time>
+      </li>
+    {% else %}
+      <li class="empty">Nothing yet.</li>
+    {% endfor %}
+  </ol>
+</section>

@@ -17,9 +17,9 @@ def offline(monkeypatch, tmp_path):
 
 @pytest.fixture
 def db():
-    import deal_store
+    from app.deals import storage
 
-    connection = deal_store.connect()
+    connection = storage.connect()
     yield connection
     connection.close()
 

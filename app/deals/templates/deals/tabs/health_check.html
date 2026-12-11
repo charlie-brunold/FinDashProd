@@ -1,0 +1,15 @@
+<section class="view" id="health" role="tabpanel" aria-labelledby="tab-health" tabindex="-1" hidden>
+  <h2 class="title">Health Check</h2>
+  <p class="intro">FinDash checked the numbers against basic accounting rules: missing values, {{ term('tie_out', 'totals that should agree') }}, and {{ term('swing', 'big changes') }} from one year to the next. No AI is used here.</p>
+  {% for category, title in flag_groups %}
+    {% set group = flags|selectattr('category', 'equalto', category)|list %}
+    {% set n = group|selectattr('status', 'equalto', 'open')|list|length %}
+    <h3 class="group-title">{{ title }}{% if n %}<span class="group-count">{{ n }} open</span>{% endif %}</h3>
+    {% if group %}
+      <ul class="panel list flag-list" role="list">{% for item in group %}{{ flag_row(item) }}{% endfor %}</ul>
+    {% else %}
+      <p class="panel empty ok-empty">Nothing found.</p>
+    {% endif %}
+  {% endfor %}
+  {{ continue_to('addbacks', 'Add-backs') }}
+</section>

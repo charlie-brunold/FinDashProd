@@ -1,0 +1,125 @@
+{% extends "deals/base.html" %}
+{% from "deals/base.html" import term with context %}
+{% block title %}{{ deal.company_name }} · FinDash{% endblock %}
+{% block body_class %}page-deal{% endblock %}
+
+{% macro num(value, ids, kind='usd') -%}
+  {%- if value is none -%}<span class="num empty" aria-label="No value">–</span>
+  {%- else -%}<button type="button" class="num" data-cells='{{ ids|tojson }}' aria-label="{{ value|usd if kind == 'usd' else value|pct }}, show source">{{ value|usd if kind == 'usd' else value|pct }}</button>
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro severity(level) -%}
+  <span class="severity {{ level }}"><i aria-hidden="true"></i>{{ level|capitalize }}</span>
+{%- endmacro %}
+
+{% macro flag_row(item, tab='health') %}
+  <li class="flag-row {{ item.severity }}{% if item.status != 'open' %} closed{% endif %}" id="flag-{{ item.id }}">
+    <div class="flag-text">
+      {{ severity(item.severity) }}
+      <h4>{{ item.title }}</h4>
+      {% if item.detail.explanation %}<p>{{ item.detail.explanation }}</p>{% endif %}
+      {% if item.detail.quote %}<blockquote>“{{ item.detail.quote }}” <cite>CIM, page {{ item.detail.page_number }}</cite></blockquote>{% endif %}
+      {% if item.status != 'open' %}<p class="status-note">{{ 'Resolved' if item.status == 'resolved' else 'Dismissed' }}</p>{% endif %}
+    </div>
+    <div class="flag-actions">
+      <button type="button" class="button plain small" data-refs='{{ item.refs|tojson }}' data-title="{{ item.title }}">Show source</button>
+      <form method="post" action="{{ url_for('deals.update_flag', deal_id=deal.id, flag_id=item.id) }}">
+        <input type="hidden" name="tab" value="{{ tab }}">
+        {% if item.status == 'open' %}
+          <button class="button tinted small" name="status" value="resolved">Resolve</button>
+          <button class="button plain small" name="status" value="dismissed">Dismiss</button>
+        {% else %}
+          <button class="button plain small" name="status" value="open">Reopen</button>
+        {% endif %}
+      </form>
+    </div>
+  </li>
+{% endmacro %}
+
+{% macro continue_to(key, label) %}
+  <div class="continue"><button type="button" class="button filled" data-go="{{ key }}">Continue to {{ label }}</button></div>
+{% endmacro %}
+
+{% block toolbar %}
+  <a class="back-link" href="{{ url_for('deals.deal_list') }}"><span aria-hidden="true">‹</span> All deals</a>
+{% endblock %}
+
+{% block content %}
+{% set open_flags = flags|selectattr('status', 'equalto', 'open')|list %}
+{% set pending = mappings|selectattr('status', 'equalto', 'suggested')|selectattr('confidence', 'lt', threshold)|list %}
+{% set health_open = open_flags|selectattr('category', 'in', ['missing', 'tie_out', 'swing'])|list %}
+{% set addback_open = open_flags|selectattr('category', 'equalto', 'addback')|list %}
+{% set pitch_open = open_flags|selectattr('category', 'equalto', 'pitch_mismatch')|list %}
+{% set icons = {
+  'upload': 'M12 15V4M7.5 8.5 12 4l4.5 4.5M4 14v5h16v-5',
+  'standardized': 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',
+  'health': 'M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6zM9 12l2 2 4-4',
+  'addbacks': 'M12 4v8M8 8h8M8 18h8',
+  'pitch': 'M4 6h7v13H4zM13 10h7v9h-7z',
+  'outputs': 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
+  'audit': 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+} %}
+<script>window.FINDASH = {{ {"deal": deal.id, "cells": cells, "sheetUrl": url_for('deals.sheet_view', deal_id=deal.id), "pageUrl": url_for('deals.page_view', deal_id=deal.id)}|tojson }};</script>
+
+<div class="window">
+  <aside class="sidebar" aria-label="Deal steps">
+    <div class="sidebar-deal">
+      <strong>{{ deal.company_name }}</strong>
+      <span>{{ open_flags|length }} open issue{{ '' if open_flags|length == 1 else 's' }}</span>
+    </div>
+    <div role="tablist" aria-orientation="vertical" aria-label="Deal steps" class="steps">
+      {% for key, label in tabs %}
+        <button type="button" role="tab" id="tab-{{ key }}" aria-controls="{{ key }}" aria-selected="{{ 'true' if loop.first else 'false' }}" data-tab="{{ key }}">
+          <svg class="step-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ icons[key] }}"/></svg>
+          <span class="step-label">{{ label }}</span>
+          {% if key == 'standardized' and pending %}<span class="badge attention" title="Needs your approval">{{ pending|length }}</span>{% endif %}
+          {% if key == 'health' and health_open %}<span class="badge" title="Open issues">{{ health_open|length }}</span>{% endif %}
+          {% if key == 'addbacks' and addback_open %}<span class="badge" title="Open issues">{{ addback_open|length }}</span>{% endif %}
+          {% if key == 'pitch' and pitch_open %}<span class="badge" title="Open issues">{{ pitch_open|length }}</span>{% endif %}
+        </button>
+      {% endfor %}
+    </div>
+    <p class="model-note" title="{{ 'Sheet types, mappings, notes and drafts come from Groq.' if model_ready else 'Add GROQ_API_KEY on the server to use AI. Built-in rules do the same jobs meanwhile.' }}">
+      <i class="{{ 'on' if model_ready else 'off' }}" aria-hidden="true"></i>{{ 'AI suggestions on (Groq)' if model_ready else 'Using built-in rules, no AI key' }}
+    </p>
+  </aside>
+
+  <main id="content" class="content">
+    <header class="deal-header">
+      <div>
+        <h1 class="large-title">{{ deal.company_name }}</h1>
+        <p class="lede">{% for f in files %}{{ f.filename }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+      </div>
+      <div class="severity-summary" aria-label="Open issues by severity">
+        <span class="count high"><strong>{{ counts.high }}</strong> high</span>
+        <span class="count medium"><strong>{{ counts.medium }}</strong> medium</span>
+        {% if counts.low %}<span class="count low"><strong>{{ counts.low }}</strong> low</span>{% endif %}
+      </div>
+    </header>
+
+    {% include "deals/tabs/upload.html" %}
+
+    {% include "deals/tabs/standardization.html" %}
+
+    {% include "deals/tabs/health_check.html" %}
+
+    {% include "deals/tabs/addbacks.html" %}
+
+    {% include "deals/tabs/pitch_vs_reality.html" %}
+
+    {% include "deals/tabs/outputs.html" %}
+
+    {% include "deals/tabs/audit.html" %}
+  </main>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside id="source-panel" class="inspector" role="dialog" aria-modal="true" aria-labelledby="source-title" hidden>
+  <header>
+    <h2 id="source-title">Source</h2>
+    <button type="button" class="button plain small" data-close-panel>Done</button>
+  </header>
+  <div id="source-body"></div>
+</aside>
+{% endblock %}

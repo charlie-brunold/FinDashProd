@@ -1,0 +1,69 @@
+<section class="view" id="upload" role="tabpanel" aria-labelledby="tab-upload" tabindex="-1">
+  <h2 class="title">Upload</h2>
+  <p class="intro">FinDash read every cell in your files. Here's what needs your attention.</p>
+
+  <ul class="panel list summary-list" role="list">
+    <li><button type="button" class="list-row" data-go="standardized">
+      <span class="row-icon {{ 'attention' if pending else 'ok' }}" aria-hidden="true"></span>
+      <span class="row-main"><strong>{% if pending %}{{ pending|length }} row{{ '' if pending|length == 1 else 's' }} to approve{% else %}All rows mapped{% endif %}</strong>
+        <small>{% if pending %}FinDash isn't sure where {{ 'this row belongs' if pending|length == 1 else 'these rows belong' }}. Its numbers stay out of the totals until you approve.{% else %}Every row is in the standard format.{% endif %}</small></span>
+      <span class="chevron" aria-hidden="true"></span></button></li>
+    <li><button type="button" class="list-row" data-go="health">
+      <span class="row-icon {{ 'danger' if health_open else 'ok' }}" aria-hidden="true"></span>
+      <span class="row-main"><strong>{{ health_open|length }} issue{{ '' if health_open|length == 1 else 's' }} in the numbers</strong>
+        <small>Missing values, totals that don't add up, and big changes from one year to the next.</small></span>
+      <span class="chevron" aria-hidden="true"></span></button></li>
+    <li><button type="button" class="list-row" data-go="addbacks">
+      <span class="row-icon {{ 'danger' if addback_open else 'ok' }}" aria-hidden="true"></span>
+      <span class="row-main"><strong>{{ addback_open|length }} add-back issue{{ '' if addback_open|length == 1 else 's' }}</strong>
+        <small>Costs the seller left out of EBITDA that may not be one-time.</small></span>
+      <span class="chevron" aria-hidden="true"></span></button></li>
+    <li><button type="button" class="list-row" data-go="pitch">
+      <span class="row-icon {{ 'danger' if pitch_open else 'ok' }}" aria-hidden="true"></span>
+      <span class="row-main"><strong>{% if has_pdf %}{{ pitch_open|length }} pitch claim{{ ' that doesn\'t' if pitch_open|length == 1 else 's that don\'t' }} match{% else %}No pitch deck uploaded{% endif %}</strong>
+        <small>{% if has_pdf %}Numbers in the seller's pitch deck, checked against the spreadsheet.{% else %}Add the seller's CIM to a new deal to check its claims.{% endif %}</small></span>
+      <span class="chevron" aria-hidden="true"></span></button></li>
+  </ul>
+
+  <h3 class="group-title">Sheets</h3>
+  <p class="footnote">Check what kind of statement each sheet is. If you change one, FinDash maps its rows again.</p>
+  <div class="panel table-wrap">
+    <table class="table">
+      <thead><tr><th scope="col">Sheet</th><th scope="col" class="numeric">Rows</th><th scope="col">Statement</th><th scope="col">Confidence</th></tr></thead>
+      <tbody>
+        {% for sheet in sheets %}
+          <tr class="{{ 'needs-approval' if sheet.confidence < threshold }}">
+            <th scope="row">{{ sheet.sheet_name }}<small>{{ sheet.filename }}</small></th>
+            <td class="numeric">{{ sheet.rows }}</td>
+            <td>
+              <form method="post" action="{{ url_for('deals.change_sheet_type', deal_id=deal.id) }}" data-busy="Mapping the sheet again">
+                <input type="hidden" name="file_id" value="{{ sheet.file_id }}">
+                <input type="hidden" name="sheet_name" value="{{ sheet.sheet_name }}">
+                <label class="visually-hidden" for="type-{{ loop.index }}">Statement type for {{ sheet.sheet_name }}</label>
+                <select class="popup" id="type-{{ loop.index }}" name="statement_type" data-autosubmit>
+                  {% for kind in statement_types %}<option value="{{ kind }}"{% if kind == sheet.statement_type %} selected{% endif %}>{{ statement_names[kind] }}</option>{% endfor %}
+                </select>
+                <noscript><button class="button plain small">Save</button></noscript>
+              </form>
+            </td>
+            <td>{% if sheet.confidence < threshold %}<span class="pill attention">Check this, {{ (sheet.confidence * 100)|round|int }}% sure</span>{% else %}<span class="confidence">{{ (sheet.confidence * 100)|round|int }}% sure</span>{% endif %}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="4" class="empty">No sheets were found. Check that the workbook has a sheet with years across the top.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if uncalculated %}
+    {% set total = uncalculated.values()|map('length')|sum %}
+    <p class="callout attention" role="alert">
+      <strong>{{ total }} formula cell{{ ' has' if total == 1 else 's have' }} no saved result, so FinDash reads {{ 'it' if total == 1 else 'them' }} as empty</strong>
+      ({% for sheet, refs in uncalculated.items() %}{{ sheet }}: {{ refs[:6]|join(', ') }}{% if refs|length > 6 %} and {{ refs|length - 6 }} more{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}).
+      Open the workbook in Excel, save it, and upload it again.
+    </p>
+  {% endif %}
+  {% for f in files if f.type == 'pdf' %}
+    <p class="footnote">Pitch deck: {{ f.filename }}. Its claims are checked on Pitch vs Reality.</p>
+  {% endfor %}
+  {{ continue_to('standardized', 'Standardized') }}
+</section>

@@ -1,0 +1,84 @@
+<section class="view" id="standardized" role="tabpanel" aria-labelledby="tab-standardized" tabindex="-1" hidden>
+  <h2 class="title">Standardized</h2>
+  <p class="intro">{{ term('spreading', 'Spreading') }} puts the seller's rows into one standard format so every deal reads the same way. Code adds up the numbers. Select any number to see where it came from.</p>
+  {% if pending %}
+    <div class="callout attention" role="status">
+      <p><strong>{{ pending|length }} row{{ ' needs' if pending|length == 1 else 's need' }} your approval.</strong> Until you approve, {{ 'its numbers stay' if pending|length == 1 else 'their numbers stay' }} out of the totals below.</p>
+      <a class="button tinted small" href="#mappings" data-scroll>Review</a>
+    </div>
+  {% endif %}
+
+  {% for statement in statements %}
+    <h3 class="group-title">{{ statement_names[statement] }}</h3>
+    <div class="panel table-wrap">
+      <table class="table figures">
+        <thead><tr><th scope="col">Line item</th>{% for p in periods %}<th scope="col" class="numeric">{{ p }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for key, item in template.items() if item.statement == statement %}
+            <tr>
+              <th scope="row">
+                <span class="term" tabindex="0" data-tip="{{ item.description }}">{{ item.display }}</span>{% if item.required %}<span class="required" title="Required">Required</span>{% endif %}
+                {% if pending_by_item[key] %}<span class="pill attention" title="{{ pending_by_item[key]|join(', ') }}">{{ pending_by_item[key]|length }} row waiting</span>{% endif %}
+              </th>
+              {% for p in periods %}
+                {% set v = values.get(key, {}).get(p) %}
+                <td class="numeric">
+                  {% if v %}{{ num(v.value, v.cells) }}{% elif item.required %}<span class="num missing">Missing</span>{% else %}<span class="num empty" aria-label="No value">–</span>{% endif %}
+                </td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="panel empty">No sheet is set as an income statement, balance sheet or EBITDA adjustments. Change a sheet's statement on the Upload step.</p>
+  {% endfor %}
+
+  <h3 class="group-title" id="mappings">Row mappings</h3>
+  <p class="footnote">Highlighted rows are ones FinDash is less than 80% sure about. FinDash remembers what you approve and uses it on future deals.</p>
+  <div class="panel table-wrap">
+    <table class="table mapping-table">
+      <thead><tr><th scope="col">Seller's row</th><th scope="col">Goes into</th><th scope="col">Why</th><th scope="col"><span class="visually-hidden">Approve</span></th></tr></thead>
+      <tbody>
+        {% for m in mappings %}
+          {% set low = m.status == 'suggested' and m.confidence < threshold %}
+          <tr class="{{ 'needs-approval' if low }}">
+            <th scope="row">
+              <button type="button" class="link" data-cells='{{ mapping_cells[m.id]|tojson }}' data-title="{{ m.source_row_label }}">{{ m.source_row_label }}</button>
+              <small>{{ m.sheet_name }}</small>
+            </th>
+            <td>
+              <form method="post" action="{{ url_for('deals.update_mapping', deal_id=deal.id, mapping_id=m.id) }}" data-busy="Updating totals">
+                <input type="hidden" name="action" value="change">
+                <label class="visually-hidden" for="map-{{ m.id }}">Where {{ m.source_row_label }} goes</label>
+                <select class="popup" id="map-{{ m.id }}" name="standard_line_item" data-autosubmit>
+                  <option value="">Leave out</option>
+                  {% for key, item in template.items() %}<option value="{{ key }}"{% if key == m.standard_line_item %} selected{% endif %}>{{ item.display }}</option>{% endfor %}
+                </select>
+                <noscript><button class="button plain small">Save</button></noscript>
+              </form>
+            </td>
+            <td class="reason">
+              {% if m.status == 'approved' and m.approved_by == 'learned' %}<span class="pill ok">Remembered</span>
+              {% elif m.status == 'approved' %}<span class="pill ok">Approved</span>
+              {% elif m.status == 'edited' %}<span class="pill ok">Set by you</span>
+              {% else %}<span class="confidence{{ ' low' if low }}">{{ (m.confidence * 100)|round|int }}% sure</span>{% endif %}
+              <small>{{ m.reason }}</small>
+            </td>
+            <td class="row-action">
+              {% if low %}
+                <form method="post" action="{{ url_for('deals.update_mapping', deal_id=deal.id, mapping_id=m.id) }}" data-busy="Updating totals">
+                  <button class="button filled small" name="action" value="approve">Approve</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="4" class="empty">No rows to map yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ continue_to('health', 'Health Check') }}
+</section>

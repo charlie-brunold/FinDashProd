@@ -1,0 +1,43 @@
+<section class="view" id="pitch" role="tabpanel" aria-labelledby="tab-pitch" tabindex="-1" hidden>
+  <h2 class="title">Pitch vs Reality</h2>
+  <p class="intro">Each claim from the seller's {{ term('cim', 'CIM') }} next to the same number worked out from the spreadsheet. FinDash only keeps claims whose exact words it found on the page.</p>
+  {% if not has_pdf %}
+    <p class="panel empty">No pitch deck was uploaded with this deal. Create a new deal with the CIM to check its claims.</p>
+  {% elif not cards %}
+    <p class="panel empty">FinDash didn't find any financial claims in the pitch deck.</p>
+  {% endif %}
+  {% for card in cards %}
+    {% set c = card.claim %}
+    <article class="panel claim {{ card.status }}">
+      <h3 class="claim-title">{{ metric_names[c.metric] }}{% if c.period %}, {{ c.period }}{% endif %}{% if card.prior %} <small>compared with {{ card.prior }}</small>{% endif %}</h3>
+      <div class="claim-compare">
+        <div class="side">
+          <p class="side-label">The pitch deck says</p>
+          <p class="figure">{{ c.claimed_value|claim(c.unit) }}</p>
+        </div>
+        <div class="verdict">
+          {% if card.status == 'mismatch' %}
+            {% set higher = card.gap is not none and card.gap > 0 %}
+            <span class="verdict-pill danger">{{ (card.gap|abs)|claim('pts') if c.unit == '%' else ((card.gap|abs)|pct if card.gap is not none else 'n/a') }} {{ 'higher' if higher else 'lower' }}</span>
+          {% elif card.status == 'match' %}
+            <span class="verdict-pill ok">Matches</span>
+          {% else %}
+            <span class="verdict-pill">Not checked</span>
+          {% endif %}
+        </div>
+        <div class="side">
+          <p class="side-label">The spreadsheet says</p>
+          {% if card.actual is not none %}
+            <p class="figure"><button type="button" class="num" data-cells='{{ card.cells|tojson }}' data-title="{{ metric_names[c.metric] }} from the spreadsheet">{{ card.actual|claim(c.unit) }}</button></p>
+          {% else %}
+            <p class="figure muted">–</p><p class="footnote">FinDash can't work this out from the spreadsheet.</p>
+          {% endif %}
+        </div>
+      </div>
+      <blockquote class="quote"><p>“{{ c.exact_quote }}”</p>
+        <button type="button" class="button plain small" data-refs='{{ [{"type": "page", "file_id": c.file_id, "page": c.page_number, "quote": c.exact_quote}]|tojson }}' data-title="CIM, page {{ c.page_number }}">Open page {{ c.page_number }}</button>
+      </blockquote>
+    </article>
+  {% endfor %}
+  {{ continue_to('outputs', 'Outputs') }}
+</section>
