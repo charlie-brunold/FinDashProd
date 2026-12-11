@@ -1,6 +1,6 @@
 # strict json calls to groq for the deal workspace
 # the model only classifies, matches, quotes and writes prose; code checks every answer
-# without GROQ_API_KEY each prompt uses the offline rules its caller passes in
+# Use built-in rules when Groq is not enabled for the deal.
 
 import hashlib
 import json
@@ -23,6 +23,16 @@ def model_name():
 def api_key():
     key = os.environ.get("GROQ_API_KEY", "").strip()
     return key if key and not key.startswith("your_") else ""
+
+
+def groq_enabled(db, deal_id):
+    if not api_key():
+        return False
+    demo = db.execute(
+        "SELECT payload_json FROM audit_log WHERE deal_id = ? AND action = 'demo deal loaded' LIMIT 1",
+        (deal_id,),
+    ).fetchone()
+    return not (demo and json.loads(demo["payload_json"]).get("built_in_rules"))
 
 
 def _client():
@@ -53,7 +63,7 @@ ask_model = _ask_model
 
 
 def call_json(db, deal_id, prompt_name, system, payload, validate, fallback):
-    """Return validate(reply) from the model, or fallback() when no key is set.
+    """Return validate(reply) from the model, or fallback() when the deal uses built-in rules.
 
     validate raises ValueError on a reply that does not match the schema.
     A bad reply is retried once; a second bad reply raises NeedsReview.
@@ -62,7 +72,7 @@ def call_json(db, deal_id, prompt_name, system, payload, validate, fallback):
         json.dumps([prompt_name, system, payload], sort_keys=True).encode()
     ).hexdigest()[:16]
 
-    if not api_key():
+    if not groq_enabled(db, deal_id):
         result = fallback()
         log(db, deal_id, "system", "llm call", {
             "prompt": prompt_name, "model": OFFLINE_MODEL,

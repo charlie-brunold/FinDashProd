@@ -9,7 +9,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 from app.deals.audit.events import log
-from app.deals.model_client import NeedsReview, api_key, call_json, confidence_of, require
+from app.deals.model_client import NeedsReview, call_json, confidence_of, groq_enabled, require
 
 TEMPLATE_PATH = Path(__file__).with_name("standard_template.json")
 MAPPED_STATEMENTS = ("income_statement", "balance_sheet", "adjustments")
@@ -165,6 +165,7 @@ def map_sheet(db, deal_id, file_id, sheet_name, statement):
     except NeedsReview:
         suggestions = {label: (None, 0.0, "The model reply failed validation twice. Needs review.") for label in remaining}
 
+    actor = "llm" if groq_enabled(db, deal_id) else "system"
     for label in remaining:
         key, confidence, reason = suggestions[label]
         db.execute(
@@ -172,7 +173,7 @@ def map_sheet(db, deal_id, file_id, sheet_name, statement):
             " VALUES (?, ?, ?, ?, ?, ?, ?, 'suggested')",
             (deal_id, file_id, label, sheet_name, key, confidence, reason),
         )
-        log(db, deal_id, "llm" if api_key() else "system", "mapping suggested", {
+        log(db, deal_id, actor, "mapping suggested", {
             "sheet": sheet_name, "label": label, "standard_line_item": key, "confidence": confidence,
         })
 
