@@ -40,7 +40,7 @@ def test_demo_surfaces_every_deliberate_issue(client):
     # the ambiguous label is highlighted for approval
     assert re.search(r'<tr class="needs-approval">\s*<th scope="row">\s*<button[^>]*>Occupancy &amp; other charges</button>\s*<small>P&amp;L Summary</small>', html)
     steps = re.findall(r'<span class="step-label">([^<]+)</span>', html)
-    assert steps == ["Upload", "Standardized", "Health Check", "Add-backs", "Pitch vs Reality", "Outputs", "Audit"]
+    assert steps == ["Upload", "Standardized", "Health Check", "Add-backs", "Pitch vs Reality", "Deal Insights", "Outputs", "Audit"]
 
 
 def test_every_number_and_flag_links_to_a_source(client):

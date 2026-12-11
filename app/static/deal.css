@@ -382,6 +382,50 @@ button.num:hover { background: var(--tint-fill); color: var(--tint); text-decora
 }
 .question textarea:hover { background: var(--fill); }
 .question textarea:focus { outline: none; background: var(--surface); border-color: var(--tint); box-shadow: 0 0 0 3px var(--tint-fill); }
+
+.insights-panel { padding: clamp(16px, 3vw, 24px); display: grid; gap: 12px; }
+#insights-answer > *, #insights-error { margin-top: 16px; }
+.insights-panel label, .insights-panel h3 { font-weight: 650; }
+.insights-panel textarea {
+  width: 100%;
+  min-height: 86px;
+  padding: 10px 12px;
+  border: 1px solid var(--separator);
+  border-radius: 8px;
+  background: var(--bg);
+  resize: vertical;
+}
+.insights-examples, .insights-submit, .insights-sources { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.insights-submit { padding-top: 4px; }
+.insights-submit .footnote, .insights-chart .footnote { margin: 0; }
+.insights-text { white-space: pre-line; }
+.insights-sources, .insights-chart-list { list-style: none; margin: 0; padding: 0; }
+.insights-sources .button { white-space: normal; text-align: left; }
+.insights-actions { display: grid; gap: 10px; margin: 0; padding-left: 22px; }
+.insights-actions .insights-sources { margin-top: 4px; }
+.insights-chart { display: grid; gap: 12px; margin: 8px 0; padding: 16px 0; border-block: 1px solid var(--separator); }
+.insights-chart-list { display: grid; gap: 10px; }
+.insights-chart-list li {
+  display: grid;
+  grid-template-columns: minmax(4.5rem, 19%) minmax(1.5rem, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.insights-chart-list small { display: block; color: var(--label-2); line-height: 1.2; }
+.insights-chart-list .num { justify-self: end; }
+.insights-track { display: block; position: relative; height: 16px; background: var(--fill); border-radius: 4px; }
+.insights-track::after { content: ""; position: absolute; inset-block: 0; left: var(--zero); width: 1px; background: var(--label-3); }
+.insights-bar {
+  display: block;
+  position: absolute;
+  inset-block: 2px;
+  left: var(--left);
+  width: var(--width);
+  background: var(--tint);
+  border-radius: 3px;
+}
+.insights-bar.series-1 { background: var(--purple); }
 .question-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; min-height: 30px; }
 .question-meta a { color: var(--label-2); display: inline-flex; gap: 6px; align-items: center; }
 .memo { display: grid; gap: 6px; }

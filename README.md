@@ -84,7 +84,7 @@ The audit, the evidence view, and the local follow-up draft work without API key
 
 | Variable | Use |
 | --- | --- |
-| `OPENAI_API_KEY` | Draft client questions from issue labels and quarters. FinDash adds amounts and citations locally. |
+| `OPENAI_API_KEY` | Draft client questions and answer questions in Deal Insights. |
 | `GROQ_API_KEY` | Word an answer from the question and the selected workbook evidence. |
 | `GROQ_MODEL` | Select a different Groq model. The default comes from Prototype 3. |
 
@@ -93,21 +93,31 @@ Gunicorn serves the Flask application from `main:app`.
 
 ## Deal workspace
 
-The **Deal workspace** at `/deals` reviews a private equity target. Upload the company's Excel financials and, optionally, its pitch deck (CIM) as a PDF. FinDash then works through seven tabs:
+The **Deal workspace** at `/deals` reviews a private equity target. Upload Excel financials and an optional pitch deck (CIM) as a PDF.
 
 1. **Upload** reads every cell and detects each sheet's statement type. Change a type from its dropdown.
 2. **Standardized** maps the seller's row labels to `app/deals/standardization/standard_template.json`. Mappings below 80% confidence need approval. FinDash uses approved mappings on later deals.
 3. **Health Check** uses the rules in `app/deals/health_check/rules.py`. The rules check for missing fields, tie-out differences, and year-over-year changes above 20%. Set `FINDASH_SWING_THRESHOLD` to change the limit.
 4. **Add-backs** checks the seller's EBITDA adjustments for recurring "one-time" costs, large items and bridge math. Accept or reject each add-back to get the analyst's adjusted EBITDA.
 5. **Pitch vs Reality** compares claims quoted from the CIM with the same figures computed from the workbook. A claim is discarded if its quote is not on its page.
-6. **Outputs** drafts one question per open flag and a memo. Download the memo as Markdown or PDF.
-7. **Audit** lists every upload, mapping, approval, edit and model call.
+6. **Deal Insights** answers questions about the deal and suggests next steps with sources.
+7. **Outputs** drafts one question per open flag and a memo. Download the memo as Markdown or PDF.
+8. **Audit** lists every upload, mapping, approval, edit, and model call.
 
 Every number, flag and quote opens the original cell or PDF page in a side panel.
 
 Select **Load demo deal** for Bean & Barrel Coffee Co., a fictional coffee chain with six planted issues. To rebuild the demo files, run `python demo/make_demo.py`.
 
-Code does all the math. With `GROQ_API_KEY` set, Groq (`GROQ_MODEL`) classifies sheets, suggests mappings, labels add-backs, finds CIM claims and writes questions and the memo. Each model reply must match a JSON schema. A bad reply is retried once, then marked for review. Without a key, built-in rules do the same jobs, so the demo runs offline.
+Open **Deal Insights** and select **Prioritize follow-ups** or **Chart revenue**. Select **Ask about this deal**.
+Select a source in the answer or chart to inspect the evidence.
+
+Deal Insights uses the same server key and Chat Completions client as the quarterly review.
+The prompt uses a system role, delimited deal evidence, and examples of JSON answers with and without a chart.
+When the model selects chart metrics and periods, FinDash uses the values and source links from the deal.
+
+With `GROQ_API_KEY` set, Groq classifies sheets, suggests mappings, labels add-backs, finds CIM claims, and writes questions and memos.
+FinDash computes the figures and checks the JSON reply. If the reply fails, FinDash tries once more before it flags the reply for review.
+Without a Groq key, built-in rules do those jobs.
 
 Deal data is stored in SQLite at `instance/findash.db`. Set `FINDASH_DB` to use another path. On Railway, attach a volume or the data resets on each deploy.
 

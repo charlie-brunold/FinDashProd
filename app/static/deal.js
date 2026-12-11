@@ -48,9 +48,13 @@
     void row.offsetWidth;
     row.classList.add("highlight");
   }
-  for (const link of $$("[data-flag]")) {
-    link.addEventListener("click", (event) => { event.preventDefault(); goToFlag(link.dataset.flag); });
-  }
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest("[data-flag]");
+    if (link) {
+      event.preventDefault();
+      goToFlag(link.dataset.flag);
+    }
+  });
   for (const link of $$("[data-scroll]")) {
     link.addEventListener("click", (event) => {
       event.preventDefault();
@@ -199,7 +203,12 @@
     let html = "";
     if (cells.length) {
       const total = cells.reduce((sum, cell) => sum + (cell.value || 0), 0);
-      html += `<p class="source-sum">${cells.length === 1 ? "From 1 cell" : `Adds up ${cells.length} cells to ${money(total)}`}</p><ul class="source-list">`;
+      let summary = "From 1 cell";
+      if (cells.length > 1) {
+        summary = trigger.hasAttribute("data-source-references")
+          ? `From ${cells.length} cells` : `Adds up ${cells.length} cells to ${money(total)}`;
+      }
+      html += `<p class="source-sum">${summary}</p><ul class="source-list">`;
       for (const cell of cells) {
         html += `<li><span class="ref">${escape(cell.sheet)}, cell ${escape(cell.cell)}</span><span>${escape(cell.label)}, ${escape(cell.period)}: <span class="val">${money(cell.value)}</span></span><span class="source-sum">${escape(cell.file)}</span></li>`;
       }
@@ -251,11 +260,66 @@
   });
 
   // ---- forms ----
+  const insightsForm = $("#insights-form");
+  if (insightsForm) {
+    const question = $("#insights-question");
+    const result = $("#insights-answer");
+    const status = $("#insights-status");
+    const error = $("#insights-error");
+    const submit = $("[type=submit]", insightsForm);
+    const examples = $$("[data-insights-example]", insightsForm);
+    for (const example of examples) {
+      example.addEventListener("click", () => {
+        question.value = example.dataset.insightsExample;
+        question.focus();
+      });
+    }
+    insightsForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!submit || submit.disabled) return;
+      submit.disabled = true;
+      question.readOnly = true;
+      for (const example of examples) example.disabled = true;
+      const label = submit.textContent;
+      submit.textContent = "Wait for OpenAI…";
+      status.textContent = "FinDash sent your question.";
+      error.hidden = true;
+      result.replaceChildren();
+      result.setAttribute("aria-busy", "true");
+      try {
+        const response = await fetch(insightsForm.action, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question: question.value }),
+        });
+        if (!response.ok) {
+          const data = response.headers.get("content-type")?.includes("application/json") ? await response.json() : {};
+          error.textContent = data.error || "FinDash could not load the answer. Try again.";
+          error.hidden = false;
+          return;
+        }
+        result.innerHTML = await response.text();
+        status.textContent = "Your answer is ready.";
+      } catch {
+        error.textContent = "FinDash could not load the answer. Try again.";
+        error.hidden = false;
+      } finally {
+        if (!error.hidden) status.textContent = "";
+        result.removeAttribute("aria-busy");
+        submit.textContent = label;
+        submit.disabled = false;
+        question.readOnly = false;
+        for (const example of examples) example.disabled = false;
+      }
+    });
+  }
+
   const hud = $("#hud");
   for (const select of $$("select[data-autosubmit]")) {
     select.addEventListener("change", () => select.form.requestSubmit());
   }
   for (const form of $$("form")) {
+    if (form === insightsForm) continue;
     form.addEventListener("submit", (event) => {
       // keep the clicked button's name and value, which a disabled button would drop
       const submitter = event.submitter;

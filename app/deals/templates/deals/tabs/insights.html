@@ -1,0 +1,26 @@
+<section class="view" id="insights" role="tabpanel" aria-labelledby="tab-insights" tabindex="-1" hidden>
+  <h2 class="title">Deal Insights</h2>
+  <p class="intro">Ask about the deal’s figures, open issues, or seller claims. Ask for a chart to see the figures by period.</p>
+
+  <form id="insights-form" class="panel insights-panel" method="post" action="{{ url_for('deals.deal_insights', deal_id=deal.id) }}">
+    <label for="insights-question">Your question</label>
+    <textarea id="insights-question" name="question" rows="3" maxlength="{{ max_question_length }}" required
+              placeholder="What should I verify with the seller first?"{% if not insights_ready %} disabled{% endif %}></textarea>
+    {% if insights_ready %}
+      <div class="insights-examples" aria-label="Example questions">
+        <button class="button tinted small" type="button" data-insights-example="What should I verify with the seller first?">Prioritize follow-ups</button>
+        <button class="button tinted small" type="button" data-insights-example="Chart revenue by period. What should I ask the seller about the largest change?">Chart revenue</button>
+      </div>
+      <div class="insights-submit">
+        <button class="button filled" type="submit">Ask about this deal</button>
+        <p class="footnote">FinDash sends your question and selected deal data to OpenAI.</p>
+      </div>
+    {% else %}
+      <p class="callout">Set <code>OPENAI_API_KEY</code> on the server to use Deal Insights.</p>
+    {% endif %}
+  </form>
+  <p id="insights-status" class="visually-hidden" role="status"></p>
+  <p id="insights-error" class="callout danger" role="alert" hidden></p>
+  <div id="insights-answer"></div>
+  {{ continue_to('outputs', 'Outputs') }}
+</section>

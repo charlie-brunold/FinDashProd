@@ -1,0 +1,55 @@
+{% macro citations(items) %}
+  {% if items %}
+    <ul class="insights-sources" aria-label="Sources">
+      {% for item in items %}
+        <li>
+          {% if item.refs %}
+            <button type="button" class="button plain small" data-refs='{{ item.refs|tojson }}'
+                    data-title="{{ item.label }}" data-source-references>{{ item.label }}</button>
+          {% elif item.flag_id %}
+            <a class="button plain small" href="#flag-{{ item.flag_id }}" data-flag="{{ item.flag_id }}">{{ item.label }}</a>
+          {% else %}
+            <span>{{ item.label }}</span>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+{% endmacro %}
+
+<article class="panel insights-panel">
+  <h3>Answer</h3>
+  <p class="insights-text">{{ answer }}</p>
+  {{ citations(sources) }}
+  {% if chart %}
+    <figure class="insights-chart">
+      <figcaption>
+        <h3>{{ chart.title }} by period</h3>
+        <p class="footnote">{{ chart.unit }} · Select a value to see its source.</p>
+      </figcaption>
+      <ul class="insights-chart-list" role="list">
+        {% for point in chart.points %}
+          <li>
+            <span>{{ point.period }}{% if chart.compare %}<small>{{ point.label }}</small>{% endif %}</span>
+            <span class="insights-track" style="--zero: {{ chart.zero }}%;" aria-hidden="true">
+              <span class="insights-bar series-{{ point.series }}" style="--left: {{ point.left }}%; --width: {{ point.width }}%;"></span>
+            </span>
+            {% set value = point.value|claim('%') if chart.unit == '%' else point.value|usd %}
+            <button type="button" class="num" data-refs='{{ point.source.refs|tojson }}' data-source-references
+                    data-title="{{ point.source.label }}" aria-label="{{ point.source.label }}, {{ value }}, show source">{{ value }}</button>
+          </li>
+        {% endfor %}
+      </ul>
+    </figure>
+  {% elif chart_unavailable %}
+    <p class="callout">FinDash could not match the chart to the deal figures.</p>
+  {% endif %}
+  {% if actions %}
+    <h3>Next steps</h3>
+    <ol class="insights-actions">
+      {% for action in actions %}
+        <li><p>{{ action.text }}</p>{{ citations(action.sources) }}</li>
+      {% endfor %}
+    </ol>
+  {% endif %}
+</article>

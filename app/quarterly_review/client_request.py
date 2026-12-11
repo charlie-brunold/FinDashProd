@@ -1,7 +1,6 @@
 import json
-import os
 
-FRONTIER_MODEL = "gpt-5.2"
+from app.openai_client import FRONTIER_MODEL, chat_json, configured_api_key
 
 
 # class 11 demo 11 1 and 11 1 1 openai client and chat completions messages
@@ -19,13 +18,13 @@ QUESTIONS = {
 def generate_wording(issues, model, api_key=None):
     # import the client only when the optional api feature is used
     try:
-        from openai import APIConnectionError, APITimeoutError, OpenAI, OpenAIError
+        from openai import APIConnectionError, APITimeoutError, OpenAIError
     except ImportError as error:
         raise RuntimeError(
             "Install the packages in requirements.txt to enable model wording."
         ) from error
 
-    api_key = (api_key or os.environ.get("OPENAI_API_KEY") or "").strip()
+    api_key = (api_key or configured_api_key()).strip()
     if not api_key:
         raise ValueError("Set the OpenAI API key on the server.")
     # send the model issue labels and dates add the raw figures and citations locally
@@ -44,13 +43,7 @@ def generate_wording(issues, model, api_key=None):
     messages = [{"role": "user", "content": prompt}]
     try:
         # return control to the analyst if the model cannot respond promptly
-        with OpenAI(api_key=api_key, timeout=20, max_retries=0) as client:
-            response = client.chat.completions.create(
-                model=model,
-                messages=messages,
-                response_format={"type": "json_object"},
-                store=False,
-            )
+        response = chat_json(messages, model, api_key=api_key)
     except APITimeoutError as error:
         raise RuntimeError("OpenAI took too long to respond.") from error
     except APIConnectionError as error:

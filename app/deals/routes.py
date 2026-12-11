@@ -4,12 +4,14 @@ from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile
 
 from flask import Blueprint, Response, abort, g, jsonify, redirect, render_template, request, url_for
+from openai import APITimeoutError, OpenAIError
 from openpyxl.utils.exceptions import InvalidFileException
 
 from app.deals import storage
 from app.deals.addbacks.review import CATEGORY_NAMES, addback_summary
 from app.deals.audit.events import list_entries, log
 from app.deals.health_check.rules import fmt_money
+from app.deals.insights import MAX_QUESTION_LENGTH, ask_insights, collect_evidence, validate_answer
 from app.deals.model_client import api_key
 from app.deals.outputs.documents import (
     generate_memo,
@@ -30,6 +32,7 @@ from app.deals.standardization.mapping import (
 )
 from app.deals.upload.parsers import STATEMENT_NAMES, STATEMENT_TYPES
 from app.deals.workflow import process_deal, recompute
+from app.openai_client import FRONTIER_MODEL, configured_api_key
 from app.paths import REPO_ROOT
 
 bp = Blueprint("deals", __name__, url_prefix="/deals", template_folder="templates")
@@ -43,6 +46,7 @@ TABS = (
     ("health", "Health Check"),
     ("addbacks", "Add-backs"),
     ("pitch", "Pitch vs Reality"),
+    ("insights", "Deal Insights"),
     ("outputs", "Outputs"),
     ("audit", "Audit"),
 )
@@ -275,7 +279,46 @@ def deal_page(deal_id):
         questions=questions, memo=memo, memo_row=memo_row, metrics=metrics, latest=latest,
         audit=list_entries(connection, deal_id),
         uncalculated=uncalculated, cells=cell_index(connection, deal_id), tabs=TABS, terms=TERMS, model_ready=bool(api_key()),
+        insights_ready=bool(configured_api_key()), max_question_length=MAX_QUESTION_LENGTH,
     )
+
+
+@bp.post("/<int:deal_id>/insights")
+def deal_insights(deal_id):
+    connection = db()
+    connection.execute("BEGIN")
+    deal = get_deal(deal_id)
+    body = request.get_json(silent=True)
+    question = body.get("question") if isinstance(body, dict) else None
+    if not isinstance(question, str) or not question.strip() or len(question) > MAX_QUESTION_LENGTH:
+        return jsonify(error=f"Enter a question of 1 to {MAX_QUESTION_LENGTH} characters."), 400
+    if not configured_api_key():
+        return jsonify(error="Deal Insights needs an OpenAI API key on the server."), 503
+    evidence, sources = collect_evidence(connection, deal_id, question)
+    connection.commit()
+    if not sources:
+        return jsonify(error="Add or approve financial data for this deal before you ask a question."), 422
+
+    error = None
+    try:
+        reply = ask_insights(deal["company_name"], question.strip(), evidence)
+        answer = validate_answer(reply, evidence, sources)
+    except APITimeoutError:
+        error = "OpenAI took too long to answer. Try again."
+    except OpenAIError:
+        error = "OpenAI could not answer this question. Try again."
+    except ValueError:
+        error = "FinDash could not verify the answer. Try a more specific question."
+
+    # Start the audit write after the call so other deal requests can proceed.
+    connection.execute("BEGIN IMMEDIATE")
+    get_deal(deal_id)
+    log(connection, deal_id, "llm", "llm call failed" if error else "llm call", {
+        "prompt": "deal_insights", "model": FRONTIER_MODEL,
+    })
+    if error:
+        return jsonify(error=error), 502
+    return render_template("deals/insights_answer.html", **answer)
 
 
 # ---- analyst actions; each one is logged ----
