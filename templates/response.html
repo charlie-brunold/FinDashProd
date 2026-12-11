@@ -4,7 +4,7 @@
       <li>
         {{ fact.describe() }}
         {% if fact.kind in ('figure', 'missing') %}
-          <button class="source-link" type="button" data-figure-period="{{ fact.period }}" data-source-cite="{{ fact.cite }}">{{ fact.cite }} <span aria-hidden="true">→</span></button>
+          <button class="source-link" type="button" data-figure-period="{{ fact.period }}" data-source-cite="{{ fact.cite }}">{{ fact.cite }}</button>
         {% else %}
           <small>{{ fact.cite }}</small>
         {% endif %}

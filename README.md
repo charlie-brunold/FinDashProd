@@ -24,6 +24,8 @@ The walkthrough works without API keys. **Choose files** also accepts your own q
    ```
 3. Open the local dashboard. [FinDash](http://127.0.0.1:5000)
 
+On macOS, AirPlay Receiver uses port 5000. If the page does not load, run `python -m flask --app main run --port 5050` and open http://127.0.0.1:5050.
+
 ## Review a workbook
 
 1. Choose or drop your Excel or CSV files.
@@ -65,3 +67,31 @@ The audit, the evidence view, and the local follow-up draft work without API key
 | `GROQ_MODEL` | Select a different Groq model. The default comes from Prototype 3. |
 
 Gunicorn serves the Flask application from `main:app`.
+
+
+## Deal workspace
+
+The **Deal workspace** at `/deals` reviews a private equity target. Upload the company's Excel financials and, optionally, its pitch deck (CIM) as a PDF. FinDash then works through seven tabs:
+
+1. **Upload** reads every cell and detects each sheet's statement type. Change a type from its dropdown.
+2. **Standardized** maps the seller's row labels to `standard_template.json`. Mappings below 80% confidence are highlighted and need approval. Approved labels are reused on later deals.
+3. **Health Check** runs rules in `health.py`: missing required fields, tie-outs and year-over-year swings above 20% (`FINDASH_SWING_THRESHOLD`).
+4. **Add-backs** checks the seller's EBITDA adjustments for recurring "one-time" costs, large items and bridge math. Accept or reject each add-back to get the analyst's adjusted EBITDA.
+5. **Pitch vs Reality** compares claims quoted from the CIM with the same figures computed from the workbook. A claim is discarded if its quote is not on its page.
+6. **Outputs** drafts one question per open flag and a memo. Download the memo as Markdown or PDF.
+7. **Audit** lists every upload, mapping, approval, edit and model call.
+
+Every number, flag and quote opens the original cell or PDF page in a side panel.
+
+Select **Load demo deal** for Bean & Barrel Coffee Co., a fictional coffee chain with six planted issues. To rebuild the demo files, run `python demo/make_demo.py`.
+
+Code does all the math. With `GROQ_API_KEY` set, Groq (`GROQ_MODEL`) classifies sheets, suggests mappings, labels add-backs, finds CIM claims and writes questions and the memo. Each model reply must match a JSON schema. A bad reply is retried once, then marked for review. Without a key, built-in rules do the same jobs, so the demo runs offline.
+
+Deal data is stored in SQLite at `instance/findash.db`. Set `FINDASH_DB` to use another path. On Railway, attach a volume or the data resets on each deploy.
+
+### Tests
+
+```sh
+python -m pip install -r requirements-dev.txt
+python -m pytest
+```

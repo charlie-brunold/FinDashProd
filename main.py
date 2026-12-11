@@ -20,6 +20,7 @@ from diligence import (
     draft_follow_up,
     normalize_label,
 )
+from deals import bp as deals_blueprint
 from evidence import Assistant, Fact, money
 from standardization import quarterly_figures, split_source
 
@@ -27,6 +28,8 @@ from standardization import quarterly_figures, split_source
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
 app.jinja_env.filters["money"] = money
+# the deal workspace lives at /deals and keeps its own sqlite data; this page stays stateless
+app.register_blueprint(deals_blueprint)
 
 FINDING_GROUPS = (
     ("Conflict", "conflict", "Conflicting amounts"),

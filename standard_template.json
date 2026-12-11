@@ -1,0 +1,346 @@
+{
+  "_note": "Standard line items for deal spreading. 'aliases' and 'hints' are FinDash additions: the offline mapper uses them when no Groq key is set. A hint match is deliberately low confidence. 'other_rows' lists common rows that belong to no template item, so the offline mapper can leave them out with confidence.",
+  "items": [
+    {
+      "key": "revenue",
+      "display": "Revenue",
+      "statement": "income_statement",
+      "required": true,
+      "description": "Money earned from selling products or services before any costs.",
+      "aliases": [
+        "revenue",
+        "net sales",
+        "sales",
+        "total revenue",
+        "net revenue",
+        "total sales",
+        "turnover"
+      ]
+    },
+    {
+      "key": "cost_of_goods_sold",
+      "display": "Cost of goods sold",
+      "statement": "income_statement",
+      "required": true,
+      "description": "Direct cost of the products sold, such as ingredients and packaging.",
+      "aliases": [
+        "cost of goods sold",
+        "cogs",
+        "cost of sales",
+        "cost of revenue",
+        "direct costs"
+      ]
+    },
+    {
+      "key": "gross_profit",
+      "display": "Gross profit",
+      "statement": "income_statement",
+      "required": false,
+      "description": "Revenue minus the direct cost of goods sold.",
+      "aliases": [
+        "gross profit",
+        "gross margin",
+        "gross income"
+      ]
+    },
+    {
+      "key": "operating_expenses",
+      "display": "Operating expenses",
+      "statement": "income_statement",
+      "required": true,
+      "description": "Day-to-day running costs such as wages, rent and marketing.",
+      "aliases": [
+        "operating expenses",
+        "opex",
+        "store opex",
+        "store operating expenses",
+        "sg&a",
+        "selling general and administrative",
+        "general and administrative",
+        "operating costs"
+      ],
+      "hints": [
+        "occupancy",
+        "rent",
+        "admin",
+        "other charges",
+        "overhead"
+      ]
+    },
+    {
+      "key": "ebitda",
+      "display": "EBITDA",
+      "statement": "income_statement",
+      "required": true,
+      "description": "Earnings before interest, taxes, depreciation and amortization: a rough measure of cash profit from operations.",
+      "aliases": [
+        "ebitda",
+        "operating ebitda",
+        "store ebitda"
+      ]
+    },
+    {
+      "key": "depreciation_amortization",
+      "display": "Depreciation & amortization",
+      "statement": "income_statement",
+      "required": false,
+      "description": "The yearly cost of wearing out equipment, buildings and other long-lived assets.",
+      "aliases": [
+        "depreciation and amortization",
+        "d&a",
+        "depreciation",
+        "depreciation & amortisation",
+        "amortization"
+      ]
+    },
+    {
+      "key": "interest_expense",
+      "display": "Interest expense",
+      "statement": "income_statement",
+      "required": false,
+      "description": "Interest paid on loans and other debt.",
+      "aliases": [
+        "interest expense",
+        "interest",
+        "finance costs",
+        "interest costs",
+        "financing expense"
+      ]
+    },
+    {
+      "key": "taxes",
+      "display": "Income taxes",
+      "statement": "income_statement",
+      "required": true,
+      "description": "Income tax charged on the year's profit.",
+      "aliases": [
+        "taxes",
+        "income tax",
+        "income taxes",
+        "tax expense",
+        "provision for income taxes",
+        "income tax expense"
+      ]
+    },
+    {
+      "key": "net_income",
+      "display": "Net income",
+      "statement": "income_statement",
+      "required": true,
+      "description": "Profit left after every cost, interest and tax.",
+      "aliases": [
+        "net income",
+        "net profit",
+        "profit after tax",
+        "net earnings",
+        "net income loss"
+      ]
+    },
+    {
+      "key": "cash",
+      "display": "Cash",
+      "statement": "balance_sheet",
+      "required": true,
+      "description": "Cash in the bank and on hand.",
+      "aliases": [
+        "cash",
+        "cash and equivalents",
+        "cash and cash equivalents",
+        "cash at bank"
+      ]
+    },
+    {
+      "key": "accounts_receivable",
+      "display": "Accounts receivable",
+      "statement": "balance_sheet",
+      "required": false,
+      "description": "Money customers owe the company.",
+      "aliases": [
+        "accounts receivable",
+        "receivables",
+        "trade receivables",
+        "a/r"
+      ]
+    },
+    {
+      "key": "inventory",
+      "display": "Inventory",
+      "statement": "balance_sheet",
+      "required": false,
+      "description": "Goods and ingredients held for sale.",
+      "aliases": [
+        "inventory",
+        "inventories",
+        "stock"
+      ]
+    },
+    {
+      "key": "total_current_assets",
+      "display": "Total current assets",
+      "statement": "balance_sheet",
+      "required": false,
+      "description": "Assets expected to turn into cash within a year.",
+      "aliases": [
+        "total current assets",
+        "current assets"
+      ]
+    },
+    {
+      "key": "total_assets",
+      "display": "Total assets",
+      "statement": "balance_sheet",
+      "required": true,
+      "description": "Everything the company owns.",
+      "aliases": [
+        "total assets",
+        "assets total"
+      ]
+    },
+    {
+      "key": "accounts_payable",
+      "display": "Accounts payable",
+      "statement": "balance_sheet",
+      "required": false,
+      "description": "Money the company owes suppliers.",
+      "aliases": [
+        "accounts payable",
+        "payables",
+        "trade payables",
+        "a/p"
+      ]
+    },
+    {
+      "key": "total_current_liabilities",
+      "display": "Total current liabilities",
+      "statement": "balance_sheet",
+      "required": false,
+      "description": "Bills and debts due within a year.",
+      "aliases": [
+        "total current liabilities",
+        "current liabilities"
+      ]
+    },
+    {
+      "key": "total_debt",
+      "display": "Total debt",
+      "statement": "balance_sheet",
+      "required": false,
+      "description": "Loans and borrowings the company must repay.",
+      "aliases": [
+        "total debt",
+        "bank loan",
+        "term loan",
+        "borrowings",
+        "long term debt",
+        "debt"
+      ]
+    },
+    {
+      "key": "total_liabilities",
+      "display": "Total liabilities",
+      "statement": "balance_sheet",
+      "required": true,
+      "description": "Everything the company owes.",
+      "aliases": [
+        "total liabilities",
+        "liabilities total"
+      ]
+    },
+    {
+      "key": "total_equity",
+      "display": "Total equity",
+      "statement": "balance_sheet",
+      "required": true,
+      "description": "What would be left for the owners if all debts were paid.",
+      "aliases": [
+        "total equity",
+        "shareholders equity",
+        "owners equity",
+        "total shareholders equity",
+        "equity"
+      ]
+    },
+    {
+      "key": "retained_earnings",
+      "display": "Retained earnings",
+      "statement": "balance_sheet",
+      "required": false,
+      "description": "Profits kept in the business over the years instead of being paid out.",
+      "aliases": [
+        "retained earnings",
+        "accumulated profits",
+        "retained profits"
+      ]
+    },
+    {
+      "key": "reported_ebitda",
+      "display": "Reported EBITDA",
+      "statement": "adjustments",
+      "required": false,
+      "description": "EBITDA as the seller reports it, before any add-backs.",
+      "aliases": [
+        "reported ebitda",
+        "ebitda",
+        "ebitda as reported",
+        "unadjusted ebitda"
+      ]
+    },
+    {
+      "key": "addback_items",
+      "display": "Add-backs",
+      "statement": "adjustments",
+      "required": false,
+      "is_list": true,
+      "description": "Costs the seller says were one-time and adds back to profit.",
+      "aliases": [
+        "legal settlement",
+        "one-time",
+        "one time",
+        "non-recurring",
+        "nonrecurring",
+        "owner",
+        "owners",
+        "family",
+        "pre-opening",
+        "add-back",
+        "addback",
+        "consulting",
+        "restructuring",
+        "severance",
+        "relocation",
+        "personal"
+      ]
+    },
+    {
+      "key": "adjusted_ebitda",
+      "display": "Adjusted EBITDA",
+      "statement": "adjustments",
+      "required": false,
+      "description": "EBITDA after the seller's add-backs.",
+      "aliases": [
+        "adjusted ebitda",
+        "normalized ebitda",
+        "pro forma ebitda",
+        "ebitda adjusted"
+      ]
+    }
+  ],
+  "other_rows": [
+    "property",
+    "equipment",
+    "ppe",
+    "fixed assets",
+    "share capital",
+    "common stock",
+    "paid in capital",
+    "goodwill",
+    "intangible",
+    "accrued",
+    "deferred",
+    "prepaid",
+    "other current",
+    "minority interest",
+    "capex",
+    "dividends"
+  ]
+}

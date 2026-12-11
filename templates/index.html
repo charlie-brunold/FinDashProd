@@ -10,7 +10,7 @@
               <td>
                 {% if cell %}
                   {% set period, state = cell %}
-                  {% set description = period ~ ' · ' ~ states[state] %}
+                  {% set description = period ~ ': ' ~ states[state] %}
                   <button type="button" class="quarter {{ state }}" data-quarter="{{ period }}" data-quarter-state="{{ state }}" aria-label="{{ description }}" title="{{ description }}"></button>
                 {% else %}
                   <span class="quarter outside" title="Outside review range"></span>
@@ -36,16 +36,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Find gaps in quarterly statements and trace findings back to the original figures.">
-  <title>FinDash · Financial Review</title>
+  <meta name="color-scheme" content="light dark">
+  <title>Quarterly review · FinDash</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
   <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
 </head>
 <body{% if audit %} class="has-review"{% endif %}>
   <a class="skip-link" href="#workspace">Skip to workspace</a>
-  <header class="masthead">
-    <div class="masthead-inner">
-      <a class="brand" href="{{ url_for('home') }}"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>FinDash</a>
-      <a class="nav-download" href="{{ url_for('download_sample') }}">Download sample workbook <span aria-hidden="true">↓</span></a>
+  <header class="toolbar">
+    <div class="toolbar-inner">
+      <a class="brand" href="{{ url_for('deals.deal_list') }}" aria-label="FinDash deals"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>FinDash</a>
+      <nav class="toolbar-links" aria-label="FinDash">
+        <a href="{{ url_for('deals.deal_list') }}">Deals</a>
+        <a href="{{ url_for('home') }}" aria-current="page">Quarterly review</a>
+      </nav>
     </div>
   </header>
 
@@ -55,14 +59,15 @@
       <div class="upload-screen">
         <div class="welcome">
           <div class="welcome-copy">
-            <h1>Review quarterly <span>financials.</span></h1>
-            <p class="intro">Compare statements, find missing or conflicting figures, and trace every finding back to the workbook.</p>
+            <h1>Quarterly review</h1>
+            <p class="intro">Compare a company's quarterly statements, find missing or conflicting figures, and trace every finding back to the workbook.</p>
+            <a class="sample-link" href="{{ url_for('download_sample') }}">Download a sample workbook to try it</a>
           </div>
           <div class="upload-panel">
             <div class="drop-target">
-              <span class="upload-mark" aria-hidden="true">↑</span>
+              <span class="upload-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-5 5m5-5 5 5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span>
               <h2>Upload your statements</h2>
-              <p>Excel or CSV · 10 MB total</p>
+              <p>Excel or CSV files, up to 10 MB in total.</p>
               <button class="button primary upload-button js-only" type="button" data-choose-files>Choose files</button>
               <p class="drop-hint js-only">or drop your files here</p>
               <noscript><button class="button secondary" type="submit">Upload files</button></noscript>
@@ -76,9 +81,9 @@
           </div>
         </div>
         <section class="workflow" aria-label="Review workflow">
-          <div><span class="workflow-step">01</span><div><h2>Standardize figures</h2><p>Align account names across statements.</p></div></div>
-          <div><span class="workflow-step">02</span><div><h2>Review findings</h2><p>Check gaps and conflicts against the original cells.</p></div></div>
-          <div><span class="workflow-step">03</span><div><h2>Ask and follow up</h2><p>Get cited answers and draft requests for the client.</p></div></div>
+          <div><span class="workflow-step">1</span><div><h2>Standardize figures</h2><p>Align account names across statements.</p></div></div>
+          <div><span class="workflow-step">2</span><div><h2>Review findings</h2><p>Check gaps and conflicts against the original cells.</p></div></div>
+          <div><span class="workflow-step">3</span><div><h2>Ask and follow up</h2><p>Get cited answers and draft requests for the client.</p></div></div>
         </section>
       </div>
     </form>
@@ -138,7 +143,7 @@
           {% for group in overview.groups %}
             <button class="metric {{ group.id }}" type="button" data-group="{{ group.id }}">
               <span>{{ group.title }}</span>
-              <div><strong>{{ group.issues|length }}</strong><span aria-hidden="true">→</span></div>
+              <div><strong>{{ group.issues|length }}</strong><span class="chevron" aria-hidden="true"></span></div>
             </button>
           {% endfor %}
         </div>
@@ -155,7 +160,7 @@
             <section id="findings" class="view findings" role="tabpanel" aria-labelledby="findings-tab">
               <div class="view-heading">
                 <div><h2>Review findings</h2><p>{{ overview.findings }} {{ 'finding' if overview.findings == 1 else 'findings' }} across {{ overview.flagged_quarters }} {{ 'quarter' if overview.flagged_quarters == 1 else 'quarters' }}</p></div>
-                {% if audit.issues %}<button class="button secondary compact" type="button" data-download="export_findings">Export CSV <span aria-hidden="true">↓</span></button>{% endif %}
+                {% if audit.issues %}<button class="button secondary compact" type="button" data-download="export_findings">Export CSV</button>{% endif %}
               </div>
               <div class="filter-bar" role="group" aria-label="Filter findings">
                 <button type="button" aria-pressed="true" data-filter="all">All findings</button>
@@ -178,8 +183,8 @@
                         <div class="finding-evidence">
                           {% for line in issue.Evidence.split(' | ') %}<p>{{ line }}</p>{% endfor %}
                           <div class="actions">
-                            <button class="text-button" type="button" data-question="{{ prompt }}">Ask about this finding <span aria-hidden="true">→</span></button>
-                            <button class="text-button" type="button" data-figure-period="{{ issue.Period }}">View source rows <span aria-hidden="true">→</span></button>
+                            <button class="text-button" type="button" data-question="{{ prompt }}">Ask about this finding</button>
+                            <button class="text-button" type="button" data-figure-period="{{ issue.Period }}">View source rows</button>
                           </div>
                         </div>
                       </details>
@@ -193,7 +198,7 @@
             <section id="figures" class="view" role="tabpanel" aria-labelledby="figures-tab" hidden>
               <div class="view-heading">
                 <div><h2>Standardized figures</h2><p>Income statement amounts, normalized account labels, and the original rows.</p></div>
-                <button class="button secondary compact" type="button" data-download="export_figures">Export CSV <span aria-hidden="true">↓</span></button>
+                <button class="button secondary compact" type="button" data-download="export_figures">Export CSV</button>
               </div>
               <div class="figures-controls">
                 <label class="figure-select" for="figure-period">Quarter
@@ -201,7 +206,7 @@
                     {% for row in figures|reverse %}<option value="{{ row.period }}"{% if row.period == default_figure %} selected{% endif %}>{{ row.period }}</option>{% endfor %}
                   </select>
                 </label>
-                <span>USD · Gross margin uses statement revenue and cost of goods sold.</span>
+                <span>Amounts in USD. Gross margin uses statement revenue and cost of goods sold.</span>
               </div>
               <div class="table-scroll" tabindex="0" role="region" aria-label="Quarterly standardized figures">
                 <table class="data-table">
@@ -265,7 +270,7 @@
                 <h2>Ask your workbook</h2>
                 <p>Compare quarters, trace a value, or look up management commentary.</p>
                 <div class="suggestions">
-                  {% for prompt in prompts %}<button type="button" data-question="{{ prompt }}">{{ prompt }} <span aria-hidden="true">→</span></button>{% endfor %}
+                  {% for prompt in prompts %}<button type="button" data-question="{{ prompt }}">{{ prompt }}</button>{% endfor %}
                 </div>
               </div>
               <div id="chat-thread" class="chat-thread" role="log" aria-label="Workbook conversation" aria-live="polite"></div>

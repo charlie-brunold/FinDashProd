@@ -1,0 +1,38 @@
+{% macro term(key, label) -%}
+  <span class="term" tabindex="0" data-tip="{{ terms[key] }}">{{ label }}</span>
+{%- endmacro %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}Deals · FinDash{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='deal.css') }}">
+  <script src="{{ url_for('static', filename='deal.js') }}" defer></script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="toolbar">
+    <div class="toolbar-inner">
+      <a class="brand" href="{{ url_for('deals.deal_list') }}" aria-label="FinDash deals">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>FinDash
+      </a>
+      {% block toolbar %}{% endblock %}
+      <nav class="toolbar-links" aria-label="FinDash">
+        <a href="{{ url_for('deals.deal_list') }}"{% if request.endpoint == 'deals.deal_list' %} aria-current="page"{% endif %}>Deals</a>
+        <a href="{{ url_for('home') }}">Quarterly review</a>
+      </nav>
+    </div>
+  </header>
+  {% block content %}{% endblock %}
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+    <span id="toast-text"></span>
+    <form id="toast-undo" method="post" hidden><button type="submit">Undo</button></form>
+  </div>
+  <div class="hud" id="hud" role="status" aria-live="polite" hidden>
+    <span class="spinner" aria-hidden="true"></span><span id="hud-text">Working</span>
+  </div>
+</body>
+</html>
